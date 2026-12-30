@@ -58,7 +58,7 @@ static void (^networkChanged)(BOOL);
 static void (^appActive)(BOOL);
 static void (^downloadedEvent)(NSString *);
 
-@interface TestTransfer : NSObject
+@interface TestTransfer : NSObject <EACDownloadHandle>
 @end
 @implementation TestTransfer
 - (void)cancel { ++cancelled; }
@@ -93,7 +93,7 @@ static void put(NSURL *file) {
     assert([[@"test" dataUsingEncoding:NSUTF8StringEncoding] writeToURL:file atomically:YES]);
 }
 
-NSURLSessionDownloadTask *EACOfflineFetch(NSURL *url, BOOL wifiOnly,
+id<EACDownloadHandle> EACOfflineFetch(NSURL *url, BOOL wifiOnly,
                                          void (^done)(NSURL *, NSString *, EACRecovery)) {
     assert(wifiOnly && !busyPlayer && [url.lastPathComponent isEqual:@"42"]);
     ++requests;
@@ -102,7 +102,7 @@ NSURLSessionDownloadTask *EACOfflineFetch(NSURL *url, BOOL wifiOnly,
         put(temp);
         done(temp, nil, EACNoRetry); // Even a cancelled task may reply.
     });
-    return (NSURLSessionDownloadTask *)[TestTransfer new];
+    return [TestTransfer new];
 }
 
 int main(void) {

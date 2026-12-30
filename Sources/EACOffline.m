@@ -16,7 +16,7 @@ static NSString *current, *currentKey, *message;
 static EACOfflineStatus state;
 static NSArray<NSString *> *ids;
 static NSMutableSet *sources;
-static NSURLSessionDownloadTask *task;
+static id<EACDownloadHandle> task;
 static NSUInteger epoch, schedule, playbackRevision;
 static unsigned consecutiveErrors, metadataErrors;
 static BOOL wifi, networkKnown, foreground, pollPending;

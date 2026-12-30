@@ -12,6 +12,15 @@ static inline BOOL EACValidTrackKey(NSString *key) {
     return YES;
 }
 
+// Only the catalog's canonical URL can identify a recording. Configurable
+// mirrors are transport endpoints, never trusted catalog entries.
+static inline BOOL EACValidAudioLink(NSString *key, NSString *url) {
+    if (!EACValidTrackKey(key) || ![url isKindOfClass:NSString.class] ||
+        url.length > 200 || ![url.lastPathComponent isEqual:key]) return NO;
+    NSString *pattern = @"^https://raw[.]githubusercontent[.]com/(Hazzz895/FckCensorData|fcensor-data/FkCensorData_[0-9]+)/refs/heads/main/tracks/[0-9]+\\z";
+    return [url rangeOfString:pattern options:NSRegularExpressionSearch].location == 0;
+}
+
 // Called only on the serial worker for EACNative's private cache.
 BOOL EACMakeRoom(NSURL *folder, NSSet *protectedNames, uint64_t limit, uint64_t incoming);
 unsigned EACRetryDelay(unsigned failures);
@@ -29,6 +38,9 @@ int EACSignal(double bytesPerSecond);
 NSString *EACProgressText(int64_t received, int64_t expected, double speed);
 
 typedef NS_ENUM(unsigned, EACRecovery) { EACNoRetry, EACManualRetry, EACAutoRetry };
+typedef NS_ENUM(unsigned, EACMirrorAction) { EACStopMirrors, EACNextMirror, EACDeferMirror };
+EACMirrorAction EACMirrorFailure(NSInteger status, NSError *error);
+NSArray<NSURL *> *EACMirrorOrder(NSArray<NSURL *> *urls, NSDictionary *deferred, double now);
 NSString *EACDownloadProblem(NSURL *url, NSHTTPURLResponse *response, NSError *error,
                              uint64_t bytes, NSUInteger limit, EACRecovery *action);
 

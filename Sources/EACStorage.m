@@ -7,6 +7,37 @@ unsigned EACRetryDelay(unsigned failures) {
     return failures < sizeof delays / sizeof *delays ? delays[failures] : 0;
 }
 
+// Only called for failed audio attempts. Local errors, including cancellations,
+// offline mode and storage failures, cannot be fixed by another server.
+EACMirrorAction EACMirrorFailure(NSInteger status, NSError *error) {
+    if (error) {
+        if (![error.domain isEqual:NSURLErrorDomain]) return EACStopMirrors;
+        switch (error.code) {
+            case NSURLErrorTimedOut: case NSURLErrorCannotFindHost:
+            case NSURLErrorCannotConnectToHost: case NSURLErrorDNSLookupFailed:
+            case NSURLErrorSecureConnectionFailed: case NSURLErrorServerCertificateUntrusted:
+            case NSURLErrorServerCertificateHasBadDate: case NSURLErrorServerCertificateHasUnknownRoot:
+            case NSURLErrorServerCertificateNotYetValid: return EACDeferMirror;
+            case NSURLErrorNetworkConnectionLost: case NSURLErrorBadServerResponse:
+            case NSURLErrorCannotParseResponse: return EACNextMirror;
+            default: return EACStopMirrors;
+        }
+    }
+    if (!status || status == 408 || status == 429 || status >= 500) return EACDeferMirror;
+    // Missing or incomplete files affect this track only.
+    return EACNextMirror;
+}
+
+NSArray<NSURL *> *EACMirrorOrder(NSArray<NSURL *> *urls, NSDictionary *deferred, double now) {
+    if (urls.count < 2 || !deferred.count) return urls;
+    NSMutableArray *ready = [NSMutableArray array], *later = [NSMutableArray array];
+    for (NSURL *url in urls) {
+        double until = [[deferred objectForKey:url.URLByDeletingLastPathComponent] doubleValue];
+        [(until > now ? later : ready) addObject:url];
+    }
+    return [ready arrayByAddingObjectsFromArray:later];
+}
+
 unsigned EACCacheSizeMB(NSInteger requested) {
     switch (requested) {
         case 512: case 1024: case 2048: case 4096: return (unsigned)requested;

@@ -10,7 +10,7 @@ static NSData *encode(id value) {
 
 static NSDictionary *custom(id roots) {
     NSMutableDictionary *next = [EACDefaultSources() mutableCopy];
-    [next setObject:@2 forKey:@"revision"];
+    [next setObject:@(EACSourceRevision(next) + 1) forKey:@"revision"];
     NSMutableDictionary *metadata = [[next objectForKey:@"metadata"] mutableCopy];
     [metadata setObject:roots forKey:@"spotify"];
     [next setObject:metadata forKey:@"metadata"];
@@ -70,11 +70,71 @@ static void pairTest(NSArray *roots, BOOL firstOK, BOOL secondOK, NSString *back
     assert(replies == 1 && calls == requests);
 }
 
+static NSDictionary *withAudio(id audio) {
+    NSMutableDictionary *plan = [EACDefaultSources() mutableCopy];
+    [plan setObject:@(EACSourceRevision(plan) + 1) forKey:@"revision"];
+    [plan setObject:audio forKey:@"audio"];
+    return plan;
+}
+
+static void audioTest(void) {
+    NSDictionary *base = EACDefaultSources();
+    NSMutableDictionary *old = [base mutableCopy];
+    [old removeObjectForKey:@"audio"];
+    [old setObject:@1 forKey:@"revision"];
+    assert(EACValidSources(old) && EACOnlyAudioChanged(old, base));
+    NSURL *legacy = [NSURL URLWithString:@"https://raw.githubusercontent.com/Hazzz895/FckCensorData/refs/heads/main/tracks/42"];
+    NSURL *part = [NSURL URLWithString:@"https://raw.githubusercontent.com/fcensor-data/FkCensorData_7/refs/heads/main/tracks/123456789012345"];
+    NSURL *other = [NSURL URLWithString:@"https://raw.githubusercontent.com/fcensor-data/FkCensorData_1/refs/heads/main/tracks/41"];
+    NSString *one = @"https://media.example.org/one", *two = @"https://media.example.org/two";
+    assert([EACAudioCandidates(old, legacy) isEqual:@[legacy]]);
+    assert([EACAudioCandidates(base, part) isEqual:@[part]]);
+    NSDictionary *plan = withAudio(@{@"legacy":@[@"upstream", one, two],
+        @"community":@[two, @"upstream"], @"community_7":@[one]});
+    assert(EACValidSources(plan) && EACOnlyAudioChanged(base, plan));
+    assert(!EACOnlyAudioChanged(plan, base));
+    NSArray *urls = EACAudioCandidates(plan, legacy);
+    assert(urls.count == 3 && [urls.firstObject isEqual:legacy]);
+    assert([[[urls objectAtIndex:1] absoluteString] isEqual:@"https://media.example.org/one/42"]);
+    assert([[urls.lastObject absoluteString] isEqual:@"https://media.example.org/two/42"]);
+    urls = EACAudioCandidates(plan, part);
+    assert(urls.count == 1 && [[urls.firstObject absoluteString] isEqual:@"https://media.example.org/one/123456789012345"]);
+    urls = EACAudioCandidates(plan, other);
+    assert(urls.count == 2 && [[urls.firstObject absoluteString] isEqual:@"https://media.example.org/two/41"] &&
+           [urls.lastObject isEqual:other]);
+    assert([EACAudioCandidates(withAudio(@{@"legacy":@[one]}), part) isEqual:@[part]]);
+    assert(!EACAudioCandidates(plan, [NSURL URLWithString:@"https://invalid.example.org/42"]).count);
+    assert(!EACAudioCandidates(plan, [NSURL URLWithString:[legacy.absoluteString stringByAppendingString:@"?secret"]]).count);
+    assert(!EACAudioCandidates(plan, nil).count);
+    NSString *same = [legacy.absoluteString substringToIndex:legacy.absoluteString.length - @"/42".length];
+    NSDictionary *duplicate = withAudio(@{@"legacy":@[@"upstream", same]});
+    assert(EACValidSources(duplicate) && [EACAudioCandidates(duplicate, legacy) isEqual:@[legacy]]);
+    for (id bad in @[@{}, @[], NSNull.null, @{@"unknown":@[one]}, @{@"community_x":@[two]},
+                     @{@"community":@[]}, @{@"legacy":@"upstream"}, @{@"legacy":@[@"backup"]},
+                     @{@"legacy":@[one, one]}, @{@"legacy":@[one, two, @"upstream", @"https://third.example.org"]},
+                     @{@"legacy":@[@"https://example.org/manifest.json"]}])
+        assert(!EACValidSources(withAudio(bad)));
+    NSArray *owner = commit(@58407493, YES);
+    check(base, plan, owner, plan, plan, YES, 3);
+    check(base, plan, commit(@58407493, NO), nil, base, NO, 2);
+    check(base, plan, commit(@1234, YES), nil, base, NO, 2);
+    check(base, plan, owner, withAudio(@{@"legacy":@[@"backup"]}), base, NO, 3);
+    NSMutableDictionary *combined = [plan mutableCopy];
+    [combined setObject:@"eac-stats.demo.workers.dev" forKey:@"statisticsHost"];
+    assert(EACValidSources(combined) && !EACOnlyAudioChanged(base, combined));
+    [combined setObject:@1 forKey:@"unknown"];
+    assert(!EACValidSources(combined));
+    [old setObject:@(EACSourceRevision(plan) + 1) forKey:@"revision"];
+    assert(EACOnlyAudioChanged(plan, old));
+    check(plan, old, owner, old, old, YES, 3);
+}
+
 int main(void) {
     @autoreleasepool {
         NSDictionary *base = EACDefaultSources();
         id file = [NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfFile:@"catalog/sources.json"] options:0 error:NULL];
-        assert(EACValidSources(file) && (EACSourceRevision(file) > 1 || [base isEqual:file]));
+        assert(EACValidSources(file) && (EACSourceRevision(file) > EACSourceRevision(base) || [base isEqual:file]));
+        audioTest();
         assert(EACValidSources(base) && !EACValidSources(nil) && !EACValidSources(@[]));
         NSString *host = @"https://catalog.example.org/v2/data";
         NSDictionary *next = custom(@[host, @"backup"]);
@@ -83,8 +143,10 @@ int main(void) {
                            @[@"http://invalid.com"], @[@"https://user@example.com"], @[@"https://x.local"],
                            @[@"https://localhost"], @[@"https://127.0.0.1"], @[@"https://[::1]"],
                            @[@"https://example.com:8443"], @[@"https://example.com?q=a"], @[@"https://x.com/../y"],
-                           @[@"https://x.com/#bad"], @[@"https://x.com/%00"], @[@"https://x.com\n"]])
+                           @[@"https://x.com/#bad"], @[@"https://x.com/%00"], @[@"https://x.com\n"]]) {
             assert(!EACValidSources(custom(roots)));
+            assert(!EACValidSources(withAudio(@{@"community":roots})));
+        }
         for (id rev in @[@0, @(YES), @1.5, @"2", @2147483648]) {
             NSMutableDictionary *bad = [base mutableCopy];
             [bad setObject:rev forKey:@"revision"];
@@ -102,7 +164,7 @@ int main(void) {
         check(base, stats, owner, next, next, YES, 3);
         check(base, stats, owner, stats, stats, YES, 3);
         NSMutableDictionary *disabled = [base mutableCopy];
-        [disabled setObject:@3 forKey:@"revision"];
+        [disabled setObject:@(EACSourceRevision(stats) + 1) forKey:@"revision"];
         check(stats, disabled, owner, disabled, disabled, YES, 3);
         check(base, next, owner, custom(@[@"file:///tmp"]), base, NO, 3);
         check(base, custom(@[@"https://fake.example"]), owner, next, next, YES, 3);
@@ -115,6 +177,6 @@ int main(void) {
         pairTest(normal, YES, NO, @"legacy", NO, 3);
         pairTest(@[@"backup", @"upstream"], NO, NO, @"spotify", YES, 1);
         pairTest(@[@"https://catalog.example.org/s.json"], NO, NO, @"spotify", YES, 1);
-        puts("Catalog routing, owner verification, rollback rejection and pair failover passed.");
+        puts("Catalog and audio routes, per-store overrides, owner verification, rollback and pair failover passed.");
     }
 }

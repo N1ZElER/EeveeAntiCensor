@@ -49,6 +49,19 @@ static void testRecovery(void) {
     assert(EACDownloadProblem(url, nil, offline, 0, limit, &action) && action == EACAutoRetry);
     NSError *storage = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCannotWriteToFile userInfo:nil];
     assert(EACDownloadProblem(url, nil, storage, 0, limit, &action) && action == EACManualRetry);
+    assert(EACMirrorFailure(0, offline) == EACStopMirrors && EACMirrorFailure(0, storage) == EACStopMirrors);
+    NSError *cancel = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled userInfo:nil];
+    NSError *timeout = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorTimedOut userInfo:nil];
+    assert(EACMirrorFailure(0, cancel) == EACStopMirrors && EACMirrorFailure(0, timeout) == EACDeferMirror);
+    assert(EACMirrorFailure(404, nil) == EACNextMirror && EACMirrorFailure(200, nil) == EACNextMirror);
+    assert(EACMirrorFailure(429, nil) == EACDeferMirror && EACMirrorFailure(503, nil) == EACDeferMirror);
+    NSURL *mirror = [NSURL URLWithString:@"https://mirror.example.org/tracks/1"];
+    NSURL *reserve = [NSURL URLWithString:@"https://mirror.example.org/other/1"];
+    NSArray *normal = @[url, mirror, reserve], *promoted = @[mirror, reserve, url];
+    NSDictionary *down = @{url.URLByDeletingLastPathComponent:@80};
+    assert([EACMirrorOrder(normal, down, 79) isEqual:promoted]);
+    assert([EACMirrorOrder(normal, down, 80) isEqual:normal]);
+    assert([EACMirrorOrder(@[url], down, 10) isEqual:@[url]]);
 }
 
 static void testFormats(NSURL *folder) {

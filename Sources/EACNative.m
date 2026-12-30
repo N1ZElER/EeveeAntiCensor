@@ -144,11 +144,13 @@ static unsigned sampleRate, activeTag;
 static EACCatalog *catalog;
 static NSDictionary *currentInfo;
 // Mutable only on work. A download may become current while it is prefetching.
-@interface EACTransfer : NSObject {
+@interface EACTransfer : NSObject <EACDownloadHandle> {
 @public
     EACMeter meter;
 }
 @property(nonatomic, strong) NSURLSessionDownloadTask *task;
+@property(nonatomic, copy) NSArray<NSURL *> *untried;
+@property(nonatomic) NSUInteger attempt;
 @property(nonatomic, copy) NSString *problem;
 @property(nonatomic) BOOL audio, repaired;
 @property(nonatomic) NSUInteger retirement;
@@ -157,6 +159,12 @@ static NSDictionary *currentInfo;
 @property(nonatomic) double retryAt;
 @end
 @implementation EACTransfer
+- (void)cancel {
+    ++self.attempt;
+    [self.task cancel];
+    self.task = nil;
+    self.untried = nil;
+}
 @end
 @implementation EACTransferInfo
 @end
@@ -168,6 +176,10 @@ static uint64_t diskLimit;
 static NSURL *folder;
 static NSCache<NSString *, EACDecodedTrack *> *decoded;
 static NSURLSession *session;
+// Immutable routes and short-lived per-directory outages belong to work.
+// transfers, the cache and the synchronizer always see canonical URLs.
+static NSDictionary *audioPlan;
+static NSMutableDictionary<NSURL *, NSNumber *> *deferredAudio;
 static void prepare(NSURL *url);
 static void prefetch(void);
 
@@ -257,7 +269,7 @@ static void updateLinks(BOOL queueChanged) {
         if (selected(url)) {
             transfer.retirement = 0;
             if (transfer.task && ![url isEqual:now] && ![url isEqual:backgroundTask]) {
-                [transfer.task cancel];
+                [transfer cancel];
                 [transfers removeObjectForKey:url];
                 continue;
             }
@@ -273,13 +285,13 @@ static void updateLinks(BOOL queueChanged) {
             transfer.retirement = token;
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), work, ^{
                 if (transfers[url] != transfer || transfer.retirement != token) return;
-                [transfer.task cancel];
+                [transfer cancel];
                 [transfers removeObjectForKey:url];
                 prefetch();
             });
             continue;
         }
-        [transfer.task cancel];
+        [transfer cancel];
         [transfers removeObjectForKey:url];
     }
 }
@@ -313,28 +325,81 @@ void EACVisibleQueue(EACCatalog *index, NSString *ownerID, NSArray<NSDictionary 
     });
 }
 
-static NSURLSessionDownloadTask *request(NSURL *url, NSUInteger limit, float priority, dispatch_queue_t queue, BOOL wifiOnly,
-                                         void (^done)(NSURL *, NSString *, EACRecovery)) {
+typedef void (^EACAudioResult)(NSURL *, NSString *, EACRecovery);
+
+static void attemptAudio(EACTransfer *transfer, NSArray<NSURL *> *targets, NSUInteger index,
+                         float priority, BOOL wifiOnly, EACRecovery prior, EACAudioResult done) {
+    NSURL *url = targets[index];
+    BOOL more = index + 1 < targets.count;
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
     request.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+    // Bound a stalled primary while keeping the usual resource limit for
+    // slow connections that are still making progress.
+    if (more) request.timeoutInterval = 6;
     if (wifiOnly) {
         request.allowsCellularAccess = NO;
         request.allowsExpensiveNetworkAccess = NO;
     }
-    NSURLSessionDownloadTask *task = [session downloadTaskWithRequest:request completionHandler:
+    NSUInteger token = ++transfer.attempt;
+    transfer->meter = (EACMeter){.stamp = NSProcessInfo.processInfo.systemUptime, .speed = -1};
+    transfer.task = [session downloadTaskWithRequest:request completionHandler:
         ^(NSURL *tmp, NSURLResponse *response, NSError *error) {
         NSNumber *size = nil;
         [tmp getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
         NSHTTPURLResponse *http = [response isKindOfClass:NSHTTPURLResponse.class] ?
                                   (NSHTTPURLResponse *)response : nil;
         EACRecovery recovery;
-        NSString *problem = EACDownloadProblem(url, http, error, size.unsignedLongLongValue, limit, &recovery);
+        NSString *problem = EACDownloadProblem(url, http, error, size.unsignedLongLongValue, 20 * megabyte, &recovery);
+        // An unavailable host can return an HTML error page with HTTP 200.
+        if (!problem && (targets.count > 1 || !EACValidAudioLink(url.lastPathComponent, url.absoluteString)) &&
+            !EACOfflineAudioFile(tmp)) {
+            problem = @"Источник вернул файл без аудио";
+            recovery = EACManualRetry;
+        }
         // The temporary URL is valid only inside the session completion handler.
-        dispatch_sync(queue, ^{ done(problem ? nil : tmp, problem, recovery); });
+        dispatch_sync(work, ^{
+            if (token != transfer.attempt || !transfer.task) return;
+            float livePriority = transfer.task.priority;
+            transfer.task = nil;
+            NSURL *root = url.URLByDeletingLastPathComponent;
+            EACRecovery result = recovery;
+            if (problem) {
+                EACMirrorAction action = EACMirrorFailure(http.statusCode, error);
+                // A 404 on the last replica must not suppress a bounded
+                // retry after a transient outage on another one.
+                if (action != EACStopMirrors) result = MAX(prior, recovery);
+                if (action == EACDeferMirror && targets.count > 1) {
+                    if (deferredAudio.count >= 128) [deferredAudio removeAllObjects];
+                    deferredAudio[root] = @(NSProcessInfo.processInfo.systemUptime + 60);
+                }
+                if (more && action != EACStopMirrors && !atomic_load(&spotifyOnly)) {
+                    attemptAudio(transfer, targets, index + 1, livePriority, wifiOnly, result, done);
+                    return;
+                }
+            } else {
+                [deferredAudio removeObjectForKey:root];
+                if (more) transfer.untried = [targets subarrayWithRange:NSMakeRange(index + 1, targets.count - index - 1)];
+            }
+            done(problem ? nil : tmp, problem, result);
+        });
     }];
-    task.priority = priority;
-    [task resume];
-    return task;
+    transfer.task.priority = priority;
+    [transfer.task resume];
+}
+
+static void requestAudio(EACTransfer *transfer, NSURL *url, float priority, BOOL wifiOnly, EACAudioResult done) {
+    NSArray *targets = transfer.repaired ? transfer.untried : nil;
+    transfer.untried = nil;
+    if (!targets.count) targets = EACMirrorOrder(EACAudioCandidates(audioPlan, url), deferredAudio,
+                                                  NSProcessInfo.processInfo.systemUptime);
+    if (!targets.count) {
+        NSUInteger token = ++transfer.attempt;
+        dispatch_async(work, ^{
+            if (token == transfer.attempt) done(nil, @"Некорректный адрес источника", EACNoRetry);
+        });
+        return;
+    }
+    attemptAudio(transfer, targets, 0, priority, wifiOnly, EACNoRetry, done);
 }
 
 BOOL EACPlayerDownloading(void) {
@@ -343,9 +408,10 @@ BOOL EACPlayerDownloading(void) {
     return NO;
 }
 
-NSURLSessionDownloadTask *EACOfflineFetch(NSURL *url, BOOL wifiOnly,
-                                         void (^done)(NSURL *, NSString *, EACRecovery)) {
-    return request(url, 20 * megabyte, NSURLSessionTaskPriorityLow, work, wifiOnly, done);
+id<EACDownloadHandle> EACOfflineFetch(NSURL *url, BOOL wifiOnly, EACAudioResult done) {
+    EACTransfer *transfer = [EACTransfer new];
+    requestAudio(transfer, url, NSURLSessionTaskPriorityLow, wifiOnly, done);
+    return transfer;
 }
 
 static void prepareSelected(NSURL *url) {
@@ -424,12 +490,10 @@ static void prepare(NSURL *url) {
     if (!transfer) transfers[url] = transfer = [EACTransfer new];
     NSURL *local = EACLocalAudio(folder, EACSavedDirectory(), url.lastPathComponent);
     if (!local) {
-        transfer->meter = (EACMeter){.stamp = NSProcessInfo.processInfo.systemUptime, .speed = -1};
         transfer.audio = NO;
         float priority = isCurrent ? NSURLSessionTaskPriorityHigh : NSURLSessionTaskPriorityLow;
         EACOfflineYield();
-        transfer.task = request(url, 20 * megabyte, priority, work, NO, ^(NSURL *tmp, NSString *problem, EACRecovery recovery) {
-            transfer.task = nil;
+        requestAudio(transfer, url, priority, NO, ^(NSURL *tmp, NSString *problem, EACRecovery recovery) {
             if (transfers[url] != transfer || atomic_load(&spotifyOnly)) return;
             if (problem) {
                 failed(url, transfer, problem, recovery);
@@ -457,7 +521,7 @@ static void prepare(NSURL *url) {
         NSData *pcm = EACDecodeAudio(local, sampleRate, &reason, &retryable);
         if (!pcm) {
             transfer.audio = YES;
-            if (retryable && !transfer.repaired) {
+            if (retryable && (!transfer.repaired || transfer.untried.count)) {
                 transfer.repaired = YES;
                 if (discardAudio(url, transfer)) {
                     if (isCurrent) prepare(url);
@@ -469,6 +533,7 @@ static void prepare(NSURL *url) {
             return;
         }
         transfer.repaired = NO;
+        transfer.untried = nil;
         [NSFileManager.defaultManager setAttributes:@{NSFileModificationDate:NSDate.date}
                                       ofItemAtPath:local.path error:nil];
         NSMutableData *marks = [NSMutableData dataWithLength:(pcm.length / 4 / EACStride) * sizeof(uint32_t)];
@@ -532,17 +597,32 @@ void EACSaveRowNames(NSDictionary *names) {
     });
 }
 
-static void publish(EACCatalog *index) {
-    [index restoreRowNames:parseJSON([NSData dataWithContentsOfURL:rowNamesFile()])];
+static void publish(EACCatalog *index, NSDictionary *plan) {
+    if (index) [index restoreRowNames:parseJSON([NSData dataWithContentsOfURL:rowNamesFile()])];
     dispatch_async(work, ^{
-        catalog = index;
-        EACOfflineCatalog(index);
-        visibleQueue = nil;
-        rowSources = [NSCache new];
-        rowSources.countLimit = 1024;
-        catalogFailed = NO;
-        dispatch_async(dispatch_get_main_queue(), ^{ EACDisplayCatalog(index); });
-        updateLinks(NO);
+        NSDictionary *old = audioPlan;
+        audioPlan = plan;
+        if (old && ![(old[@"audio"] ?: @{}) isEqual:(plan[@"audio"] ?: @{})]) {
+            [deferredAudio removeAllObjects];
+            EACOfflineYield();
+            // Restart failed or pending requests only when their actual
+            // destinations changed. Do not disturb audio already installed.
+            for (NSURL *url in transfers.allKeys) {
+                if ([EACAudioCandidates(old, url) isEqual:EACAudioCandidates(plan, url)]) continue;
+                [transfers[url] cancel];
+                [transfers removeObjectForKey:url];
+            }
+        } else if (!index) return;
+        if (index) {
+            catalog = index;
+            EACOfflineCatalog(index);
+            visibleQueue = nil;
+            rowSources = [NSCache new];
+            rowSources.countLimit = 1024;
+            catalogFailed = NO;
+            dispatch_async(dispatch_get_main_queue(), ^{ EACDisplayCatalog(index); });
+            updateLinks(NO);
+        }
         if (playing && !EACReady()) prepare(currentLink);
         prefetch();
     });
@@ -688,7 +768,7 @@ static void refresh(NSURL *file, NSDictionary *cache, EACCatalog *local, NSDicti
             index.pairCount < MAX(100UL, local.pairCount * 4 / 5)) return NO;
         // A slow secondary feed must not block first use of the trusted ID table.
         if (!publishedLocal && !change) {
-            publish(index);
+            publish(index, plan);
             publishedLocal = YES;
         }
         return YES;
@@ -787,8 +867,10 @@ static void refresh(NSURL *file, NSDictionary *cache, EACCatalog *local, NSDicti
         sources = plan;
         if (!publishedLocal || ![freshRows isEqual:rows] || ![freshMatches isEqual:matches] ||
             ![extra isEqual:oldExtras] || ![durations isEqual:oldDurations] || ![albums isEqual:oldAlbums]) {
-            publish(fresh);
+            publish(fresh, plan);
             publishedLocal = YES;
+        } else if (change) {
+            publish(nil, plan);
         }
         double hours = [plan[@"refreshHours"] doubleValue];
         nextCatalogCheck = NSProcessInfo.processInfo.systemUptime +
@@ -831,9 +913,15 @@ static void loadCatalog(EACCatalogCompletion manual) {
     };
     NSDictionary *initial = publishedLocal ? nil : snapshot();
     EACCatalog *local = initial ? index(initial) : nil;
-    if (!sources) sources = EACValidSources(initial[@"sources"]) ? initial[@"sources"] : EACDefaultSources();
+    if (!sources) {
+        NSDictionary *defaults = EACDefaultSources();
+        sources = EACValidSources(initial[@"sources"]) ? initial[@"sources"] : defaults;
+        // The original bundled v1 had no audio field. Its upstream-only
+        // behavior is identical to v2. Never replace custom owner routes.
+        if (!sources[@"audio"] && EACOnlyAudioChanged(sources, defaults)) sources = defaults;
+    }
     if (local.count) {
-        publish(local);
+        publish(local, sources);
         publishedLocal = YES;
         double age = NSDate.date.timeIntervalSince1970 - [EACNumber(initial, @"updated") doubleValue];
         double lifetime = [sources[@"refreshHours"] doubleValue] * 3600;
@@ -843,12 +931,33 @@ static void loadCatalog(EACCatalogCompletion manual) {
         catalogDetail = [initial[@"reserve"] boolValue] ? @"Резервная база" : @"Сохранённая база";
     }
     EACCheckSources(sources, readConfig, ^(NSDictionary *plan, BOOL verified) {
+        NSDictionary *cache = initial;
+        if (verified && publishedLocal && EACOnlyAudioChanged(sources, plan)) {
+            // A storage outage may also affect the metadata hosts. An
+            // owner-approved audio-only edit needs no new metadata. Keep
+            // the index and its original freshness deadline intact.
+            cache = cache ?: snapshot();
+            if ([cache[@"schema"] isEqual:@5] && asList(cache[@"rows"]).count) {
+                NSMutableDictionary *updated = [cache mutableCopy];
+                updated[@"sources"] = plan;
+                NSData *data = [NSJSONSerialization dataWithJSONObject:updated options:0 error:nil];
+                if (![data writeToURL:file atomically:YES]) {
+                    catalogDetail = @"Не удалось сохранить адреса аудио";
+                    finishCatalog(EACCatalogUnavailable);
+                    return;
+                }
+                cache = updated;
+                sources = plan;
+                publish(nil, plan);
+                catalogDetail = @"Адреса аудио обновлены";
+            }
+        }
         if (!catalogWaiters.count && [sources isEqual:plan] && nextCatalogCheck > checkedAt) {
             if (!verified) catalogDetail = @"Прежние источники";
             finishCatalog(verified ? EACCatalogChecked : EACCatalogPartial);
             return;
         }
-        NSDictionary *cache = initial ?: snapshot();
+        cache = cache ?: snapshot();
         refresh(file, cache, local ?: index(cache), plan, verified);
     });
 }
@@ -946,7 +1055,11 @@ static void initialize(void) {
             NSURLSessionConfiguration *cfg = NSURLSessionConfiguration.ephemeralSessionConfiguration;
             cfg.timeoutIntervalForResource = 35;
             cfg.HTTPMaximumConnectionsPerHost = 2;
-            session = [NSURLSession sessionWithConfiguration:cfg];
+            cfg.HTTPCookieStorage = nil;
+            cfg.HTTPShouldSetCookies = NO;
+            cfg.URLCredentialStorage = nil;
+            session = [NSURLSession sessionWithConfiguration:cfg delegate:[EACCatalogPolicy new] delegateQueue:nil];
+            deferredAudio = [NSMutableDictionary dictionary];
             EACOfflineInit(work, folder, excludedIDs);
             updateRate();
             dispatch_async(indexing, ^{ startCatalog(); });
@@ -989,7 +1102,7 @@ void EACSetReplacementEnabled(bool enabled) {
         install(nil, 0, 0, activeTag, false, false);
         EACOfflineMode(enabled && !atomic_load(&spotifyOnly));
         if (!enabled || atomic_load(&spotifyOnly)) {
-            for (EACTransfer *transfer in transfers.allValues) [transfer.task cancel];
+            for (EACTransfer *transfer in transfers.allValues) [transfer cancel];
             [transfers removeAllObjects];
             return;
         }

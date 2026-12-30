@@ -1,4 +1,5 @@
 #import "EACSources.h"
+#import "EACStorage.h"
 #include <math.h>
 #include <string.h>
 
@@ -12,8 +13,9 @@ NSString *EACSourceHint(void) {
 
 NSDictionary *EACDefaultSources(void) {
     NSArray *roots = @[@"upstream", @"backup"];
-    return @{@"schema":@1, @"revision":@1, @"checkMinutes":@30, @"refreshHours":@12,
-             @"metadata":@{@"spotify":roots, @"legacy":roots, @"community":roots}};
+    return @{@"schema":@1, @"revision":@2, @"checkMinutes":@30, @"refreshHours":@12,
+             @"metadata":@{@"spotify":roots, @"legacy":roots, @"community":roots},
+             @"audio":@{@"legacy":@[@"upstream"], @"community":@[@"upstream"]}};
 }
 
 static BOOL integer(id n, unsigned low, unsigned high) {
@@ -41,6 +43,25 @@ static BOOL validRoot(NSString *root) {
     return YES;
 }
 
+static BOOL validRoots(NSArray *list, BOOL audio) {
+    if (![list isKindOfClass:NSArray.class] || !list.count || list.count > 3) return NO;
+    for (NSString *root in list) {
+        if (!validRoot(root)) return NO;
+        // "backup" names a metadata snapshot, never a media directory.
+        if (audio && ([root isEqual:@"backup"] || [root.lowercaseString hasSuffix:@".json"])) return NO;
+    }
+    return [NSSet setWithArray:list].count == list.count;
+}
+
+static BOOL validAudio(NSDictionary *audio) {
+    if (![audio isKindOfClass:NSDictionary.class] || !audio.count || audio.count > 64) return NO;
+    for (NSString *group in audio) {
+        if (!matches(group, @"^(legacy|community(_[0-9]{1,10})?)\\z") ||
+            !validRoots([audio objectForKey:group], YES)) return NO;
+    }
+    return YES;
+}
+
 // No free-form URL, path, port or query. Only an owner-approved Worker
 // can receive the daily request. Missing host keeps the GitHub-only path.
 NSString *EACStatisticsHost(NSDictionary *plan) {
@@ -52,7 +73,9 @@ NSString *EACStatisticsHost(NSDictionary *plan) {
 BOOL EACValidSources(id plan) {
     if (![plan isKindOfClass:NSDictionary.class]) return NO;
     BOOL stats = [plan objectForKey:@"statisticsHost"] != nil;
-    if ([plan count] != (stats ? 6 : 5) || (stats && !EACStatisticsHost(plan)) ||
+    NSDictionary *audio = [plan objectForKey:@"audio"];
+    if ([plan count] != 5u + (stats ? 1u : 0u) + (audio ? 1u : 0u) ||
+        (stats && !EACStatisticsHost(plan)) || (audio && !validAudio(audio)) ||
         !integer([plan objectForKey:@"schema"], 1, 1) ||
         !integer([plan objectForKey:@"revision"], 1, 2147483647) ||
         !integer([plan objectForKey:@"checkMinutes"], 15, 1440) ||
@@ -60,18 +83,51 @@ BOOL EACValidSources(id plan) {
     NSDictionary *groups = [plan objectForKey:@"metadata"];
     NSDictionary *required = [EACDefaultSources() objectForKey:@"metadata"];
     if (![groups isKindOfClass:NSDictionary.class] || groups.count != required.count) return NO;
-    for (NSString *group in required) {
-        NSArray *list = [groups objectForKey:group];
-        if (![list isKindOfClass:NSArray.class] || !list.count || list.count > 3) return NO;
-        for (id root in list)
-            if (!validRoot(root)) return NO;
-        if ([NSSet setWithArray:list].count != list.count) return NO;
-    }
+    for (NSString *group in required)
+        if (!validRoots([groups objectForKey:group], NO)) return NO;
     return YES;
 }
 
 NSUInteger EACSourceRevision(NSDictionary *plan) {
     return [[plan objectForKey:@"revision"] unsignedIntegerValue];
+}
+
+// An audio-only move can reuse the saved index even if a metadata service
+// is down. All other changes still need the normal catalog validation.
+BOOL EACOnlyAudioChanged(NSDictionary *active, NSDictionary *plan) {
+    if (EACSourceRevision(plan) <= EACSourceRevision(active)) return NO;
+    NSDictionary *audio = [plan objectForKey:@"audio"];
+    if ([([active objectForKey:@"audio"] ?: @{}) isEqual:(audio ?: @{})]) return NO;
+    NSMutableDictionary *updated = [active mutableCopy];
+    [updated setObject:[plan objectForKey:@"revision"] forKey:@"revision"];
+    if (audio) [updated setObject:audio forKey:@"audio"];
+    else [updated removeObjectForKey:@"audio"];
+    return [updated isEqual:plan];
+}
+
+NSArray<NSURL *> *EACAudioCandidates(NSDictionary *plan, NSURL *canonical) {
+    NSString *key = canonical.lastPathComponent;
+    if (!EACValidAudioLink(key, canonical.absoluteString)) return @[];
+    NSDictionary *audio = [plan objectForKey:@"audio"];
+    if (!audio) return @[canonical];
+    if (![audio isKindOfClass:NSDictionary.class]) return @[];
+    NSArray *roots = nil;
+    if ([canonical.path hasPrefix:@"/fcensor-data/"]) {
+        NSString *repo = [canonical.pathComponents objectAtIndex:2];
+        NSString *group = [repo stringByReplacingOccurrencesOfString:@"FkCensorData_" withString:@"community_"];
+        roots = [audio objectForKey:group] ?: [audio objectForKey:@"community"];
+    } else {
+        roots = [audio objectForKey:@"legacy"];
+    }
+    if (!roots) return @[canonical];
+    if (!validRoots(roots, YES)) return @[];
+    NSMutableArray *targets = [NSMutableArray array];
+    for (NSString *root in roots) {
+        NSURL *url = [root isEqual:@"upstream"] ? canonical :
+            [[NSURL URLWithString:root] URLByAppendingPathComponent:key];
+        if (url && ![targets containsObject:url]) [targets addObject:url];
+    }
+    return [targets copy];
 }
 
 // The REST response must come directly from the pinned repository over TLS.

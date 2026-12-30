@@ -2,7 +2,6 @@
 #import "EACBridge.h"
 #import "EACStorage.h"
 #import <dispatch/dispatch.h>
-@class NSURLSessionDownloadTask;
 @class EACCatalog;
 
 // Private API. All operations run on the serial EAC worker, outside render.
@@ -22,8 +21,12 @@ EACPhase EACOfflinePlaybackPhase(void);
 // policy and validation but never consumes a player/queue transfer slot.
 dispatch_queue_t EACOfflineWorker(void);
 BOOL EACPlayerDownloading(void);
-NSURLSessionDownloadTask *EACOfflineFetch(NSURL *url, BOOL wifiOnly,
-                                         void (^done)(NSURL *, NSString *, EACRecovery));
+// A single handle cancels the current attempt even after a mirror switch.
+@protocol EACDownloadHandle <NSObject>
+- (void)cancel;
+@end
+id<EACDownloadHandle> EACOfflineFetch(NSURL *url, BOOL wifiOnly,
+                                    void (^done)(NSURL *, NSString *, EACRecovery));
 
 // Device services are separate so the same coordinator can be exercised
 // with synthetic network changes and temporary files on a build host.

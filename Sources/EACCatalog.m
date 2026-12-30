@@ -212,12 +212,6 @@ static BOOL oneTypo(NSString *a, NSString *b) {
            [[a substringFromIndex:i+2] isEqual:[b substringFromIndex:i+2]];
 }
 
-static BOOL validLink(NSString *key, NSString *url) {
-    if (!EACValidTrackKey(key) || url.length > 200 || ![url.lastPathComponent isEqual:key]) return NO;
-    NSString *pattern = @"^https://raw[.]githubusercontent[.]com/(Hazzz895/FckCensorData|fcensor-data/FkCensorData_[0-9]+)/refs/heads/main/tracks/[0-9]+\\z";
-    return [url rangeOfString:pattern options:NSRegularExpressionSearch].location == 0;
-}
-
 static void add(NSMutableDictionary *index, NSString *name, NSDictionary *entry) {
     NSMutableArray *items = [index objectForKey:name];
     if (!items) {
@@ -285,7 +279,7 @@ static NSCharacterSet *rowControls(void) {
     for (id row in array(rows)) @autoreleasepool {
         if (![row isKindOfClass:NSDictionary.class]) continue;
         NSString *key = text([row objectForKey:@"id"]), *link = text([row objectForKey:@"url"]);
-        if ([links objectForKey:key] || !validLink(key, link)) continue;
+        if ([links objectForKey:key] || !EACValidAudioLink(key, link)) continue;
         NSString *name = trackName([row objectForKey:@"t"], [row objectForKey:@"v"]);
         NSString *verified = [reviewed objectForKey:key];
         if (name.length && [verified hasPrefix:[name stringByAppendingString:@"|"]]) name = verified;
@@ -931,7 +925,7 @@ NSArray *EACCommunityRows(NSString *readme, NSDictionary *manifest, BOOL html, N
             NSString *pattern = text([store objectForKey:@"urlTemplate"]);
             if (pattern.length > 200 || ![pattern hasSuffix:@"/tracks/%%"]) continue;
             if (![pattern hasPrefix:@"https://"]) pattern = [@"https://" stringByAppendingString:pattern];
-            if (!validLink(@"1", [pattern stringByReplacingOccurrencesOfString:@"%%" withString:@"1"])) continue;
+            if (!EACValidAudioLink(@"1", [pattern stringByReplacingOccurrencesOfString:@"%%" withString:@"1"])) continue;
             NSMutableArray *keys = [NSMutableArray arrayWithArray:array([store objectForKey:@"trackIds"])];
             id tracks = [store objectForKey:@"tracks"];
             if ([tracks isKindOfClass:NSDictionary.class]) [keys addObjectsFromArray:[tracks allKeys]];
