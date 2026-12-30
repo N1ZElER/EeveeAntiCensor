@@ -289,6 +289,8 @@ struct EACStatusView: View {
     @State private var catalogMessage: String?
     @State private var sourceStatus = "Загрузка источников…"
     @State private var nextSourceRead = Date.distantPast
+    @State private var usageEnabled = EACStatisticsEnabled()
+    @State private var usageHost: String?
     @State private var checkingRelease = false
     @State private var releaseMessage = "Релизы GitHub, включая беты"
     @State private var available: EACRelease?
@@ -327,12 +329,19 @@ struct EACStatusView: View {
         }
     }
 
+    private func refreshSourceStatus() {
+        EACReadCatalogSource { summary, host in
+            sourceStatus = summary
+            usageHost = host
+        }
+    }
+
     private func refresh() {
         guard !reading else { return }
         reading = true
         if Date() >= nextSourceRead {
             nextSourceRead = Date().addingTimeInterval(5)
-            EACReadCatalogSource { sourceStatus = $0 }
+            refreshSourceStatus()
         }
         EACReadPrefetch { prefetch = $0 }
         EACReadStatus { snapshot, message, strength in
@@ -348,7 +357,7 @@ struct EACStatusView: View {
         checkingCatalog = true
         EACRefreshCatalog { result in
             checkingCatalog = false
-            EACReadCatalogSource { sourceStatus = $0 }
+            refreshSourceStatus()
             switch result {
             case EACCatalogChecked:
                 catalogMessage = "Проверено в " + DateFormatter.localizedString(
@@ -388,6 +397,13 @@ struct EACStatusView: View {
                 refresh()
             }
         )
+    }
+
+    private var usageNote: String {
+        guard usageEnabled else { return "Статистика отключена. Каталог обновляется напрямую." }
+        let info = "До одного раза в сутки при проверке каталога передаются версия твика и интервал с прошлой отметки. Без ID устройства, аккаунта и истории прослушивания."
+        guard let host = usageHost else { return "Сервер пока не подключён. Данные не отправляются." }
+        return info + " Сервер " + host
     }
 
     private var catalogLabel: String {
@@ -434,6 +450,15 @@ struct EACStatusView: View {
                                   icon: "arrow.triangle.2.circlepath", color: .blue)
                 }
                 .disabled(checkingCatalog || status.phase == EACConflict)
+            }
+
+            Section(header: Text("Конфиденциальность"), footer: Text(usageNote)) {
+                SettingsToggle(title: "Статистика использования", subtitle: "Подсчёт активных установок",
+                               icon: "chart.bar.fill", color: .blue,
+                               isOn: Binding(get: { usageEnabled }, set: { enabled in
+                                   EACSetStatisticsEnabled(enabled)
+                                   usageEnabled = enabled
+                               }))
             }
 
             Section(header: Text("О проекте")) {

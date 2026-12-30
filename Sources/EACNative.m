@@ -3,6 +3,7 @@
 #import "EACSync.h"
 #import "EACCatalog.h"
 #import "EACSources.h"
+#import "EACUsage.h"
 #import "EACCatalogFeed.h"
 #import "EACStorage.h"
 #import "EACOffline.h"
@@ -594,21 +595,67 @@ static void scheduleCatalogCheck(BOOL retry) {
                               DISPATCH_TIME_FOREVER, 5 * NSEC_PER_SEC);
 }
 
-static EACDocReader readDocument = ^(NSString *path, NSUInteger limit, EACDataResult done) {
-    NSURL *url = [NSURL URLWithString:path];
-    if (!url) { done(nil); return; }
-    NSURLSessionDownloadTask *task = [catalogSession downloadTaskWithURL:url completionHandler:
+static NSURLSessionDownloadTask *catalogTask(NSURLRequest *request, NSUInteger limit,
+                                             void (^done)(NSData *, NSHTTPURLResponse *)) {
+    return [catalogSession downloadTaskWithRequest:request completionHandler:
         ^(NSURL *tmp, NSURLResponse *response, NSError *error) {
         NSNumber *size = nil;
         [tmp getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
         NSHTTPURLResponse *http = [response isKindOfClass:NSHTTPURLResponse.class] ?
                                   (NSHTTPURLResponse *)response : nil;
         EACRecovery recovery;
-        NSString *problem = EACDownloadProblem(url, http, error, size.unsignedLongLongValue, limit, &recovery);
+        NSString *problem = EACDownloadProblem(request.URL, http, error, size.unsignedLongLongValue, limit, &recovery);
         NSData *bytes = !problem && tmp ? [NSData dataWithContentsOfURL:tmp] : nil;
-        dispatch_async(indexing, ^{ done(bytes); });
+        dispatch_async(indexing, ^{ done(bytes, http); });
     }];
-    [task resume];
+}
+
+static EACDocReader readDocument = ^(NSString *path, NSUInteger limit, EACDataResult done) {
+    NSURL *url = [NSURL URLWithString:path];
+    if (!url) { done(nil); return; }
+    NSURLRequest *request = [NSURLRequest requestWithURL:url
+        cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:10];
+    [catalogTask(request, limit, ^(NSData *data, NSHTTPURLResponse *http) { done(data); }) resume];
+};
+
+// Synchronize registration and cancellation with the UI. No player or
+// offline metadata enters this request, and the fallback is always a plain GET.
+static NSURLSessionDownloadTask *usageTask;
+
+_Bool EACStatisticsEnabled(void) {
+    return EACUsageAllowed(NSUserDefaults.standardUserDefaults);
+}
+
+void EACSetStatisticsEnabled(_Bool enabled) {
+    @synchronized (EACCatalogPolicy.class) {
+        EACSetUsageAllowed(NSUserDefaults.standardUserDefaults, enabled);
+        if (!enabled) [usageTask cancel];
+    }
+}
+
+static EACDocReader readConfig = ^(NSString *path, NSUInteger limit, EACDataResult done) {
+    if (![path isEqual:EACSourceHint()]) { readDocument(path, limit, done); return; }
+    @synchronized (EACCatalogPolicy.class) {
+        NSUserDefaults *settings = NSUserDefaults.standardUserDefaults;
+        NSInteger day = (NSInteger)(NSDate.date.timeIntervalSince1970 / 86400);
+        NSURLRequest *request = EACReserveUsage(sources, settings, day, @"@EAC_VERSION@");
+        if (request) {
+            usageTask = catalogTask(request, limit, ^(NSData *data, NSHTTPURLResponse *http) {
+                @synchronized (EACCatalogPolicy.class) {
+                    usageTask = nil;
+                    if ([http.URL isEqual:request.URL] && [[http valueForHTTPHeaderField:@"X-EAC-Counted"] isEqual:@"1"])
+                        EACAcknowledgeUsage(settings, day);
+                }
+                // The Worker can supply a hint only. The existing pinned
+                // GitHub owner and revision verification remains mandatory.
+                if (EACValidSources(parseJSON(data))) done(data);
+                else readDocument(path, limit, done);
+            });
+            [usageTask resume];
+            return;
+        }
+    }
+    readDocument(path, limit, done);
 };
 
 static BOOL saveIndex(NSURL *file, NSArray *rows, NSArray *matches, NSArray *extras,
@@ -795,7 +842,7 @@ static void loadCatalog(EACCatalogCompletion manual) {
             nextCatalogCheck = checkedAt + lifetime - age;
         catalogDetail = [initial[@"reserve"] boolValue] ? @"Резервная база" : @"Сохранённая база";
     }
-    EACCheckSources(sources, readDocument, ^(NSDictionary *plan, BOOL verified) {
+    EACCheckSources(sources, readConfig, ^(NSDictionary *plan, BOOL verified) {
         if (!catalogWaiters.count && [sources isEqual:plan] && nextCatalogCheck > checkedAt) {
             if (!verified) catalogDetail = @"Прежние источники";
             finishCatalog(verified ? EACCatalogChecked : EACCatalogPartial);
@@ -1068,17 +1115,18 @@ EACPhase EACOfflinePlaybackPhase(void) {
     return currentPhase();
 }
 
-void EACReadCatalogSource(void (^completion)(NSString *)) {
+void EACReadCatalogSource(void (^completion)(NSString *, NSString *)) {
     initialize();
     dispatch_async(work, ^{
         if (!indexing) {
-            dispatch_async(dispatch_get_main_queue(), ^{ completion(@"Каталог недоступен"); });
+            dispatch_async(dispatch_get_main_queue(), ^{ completion(@"Каталог недоступен", nil); });
             return;
         }
         dispatch_async(indexing, ^{
             NSString *summary = [NSString stringWithFormat:@"%@ · v%lu · %@ ч",
                 catalogDetail ?: @"Загрузка источников", (unsigned long)EACSourceRevision(sources), sources[@"refreshHours"]];
-            dispatch_async(dispatch_get_main_queue(), ^{ completion(summary); });
+            NSString *host = EACStatisticsHost(sources);
+            dispatch_async(dispatch_get_main_queue(), ^{ completion(summary, host); });
         });
     });
 }

@@ -8,7 +8,7 @@ static id json(NSData *data) {
 void EACCheckSources(NSDictionary *active, EACDocReader reader, void (^done)(NSDictionary *, BOOL)) {
     // Raw is only a cheap change hint. Never activate its contents. Bind the
     // file to a verified owner edit and the immutable numeric repository ID.
-    NSString *hint = [EACCatalogRoot() stringByAppendingString:@"/sources.json"];
+    NSString *hint = EACSourceHint();
     reader(hint, 16384, ^(NSData *data) {
         id candidate = json(data);
         if (EACValidSources(candidate) && [candidate isEqual:active]) {

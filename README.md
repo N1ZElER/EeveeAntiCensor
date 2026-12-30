@@ -58,6 +58,10 @@ AntiCensor добавляет поиск, синхронизацию, подме
 
 ## Установка
 
+> **Статистика использования** в сборках с этой функцией включена по умолчанию. Она помогает оценить число активных установок за день, неделю и месяц и понять, какие версии поддерживать. Отключение в **Spotify → Eevee → AntiCensor → Конфиденциальность → Статистика использования** не влияет на музыку, Pixie и обновления каталога.
+>
+> После подключения сервера при одной из проверок каталога в сутки передаются версия твика и интервал с предыдущей отметки (первая отметка, 1–29 дней или 30+). Аккаунт Spotify, ID устройства и история прослушивания в статистику не входят. При соединении Cloudflare видит IP-адрес. Без настроенного сервера статистика не отправляется. [Как устроен подсчёт и какие данные сохраняются](analytics/README.md).
+
 **Требования:** iPhone с iOS 16.1 или новее, Spotify 9.2.2. Основа всех сборок — Eevee 7.5.1. Для готовой IPA джейлбрейк не нужен; для DEB нужен соответствующий джейлбрейк. Конкретный установщик может требовать более новую iOS.
 
 ### Какой файл выбрать?
@@ -386,6 +390,8 @@ AntiCensor не меняет регион аккаунта и не снимае�
 Укажите версию iOS, Spotify и AntiCensor, способ установки, ссылку на проблемный трек (если применимо) и описание ошибки. Не публикуйте сертификаты, пароли и данные аккаунта.
 
 ## English overview
+
+**Usage statistics** are on by default in builds with this feature. Once a server is configured, one catalog check per UTC day can include the tweak version and days since the previous report (first, 1–29, or 30+). This estimates active installations and version adoption. No Spotify account, device ID or listening history is sent for statistics. Cloudflare sees connection IPs. Disable it in **Eevee → AntiCensor → Конфиденциальность → Статистика использования** without affecting playback or catalog updates.
 
 **EeveeAntiCensor — Spotify AntiCensor for iOS (iPhone).**
 

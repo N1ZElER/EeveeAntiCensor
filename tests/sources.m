@@ -96,6 +96,14 @@ int main(void) {
         check(base, next, commit(@58407493, NO), nil, base, NO, 2);
         check(base, next, commit(@1234, YES), nil, base, NO, 2);
         check(base, next, owner, next, next, YES, 3);
+        NSMutableDictionary *stats = [next mutableCopy];
+        [stats setObject:@"eac-stats.demo.workers.dev" forKey:@"statisticsHost"];
+        check(base, stats, commit(@1234, YES), nil, base, NO, 2);
+        check(base, stats, owner, next, next, YES, 3);
+        check(base, stats, owner, stats, stats, YES, 3);
+        NSMutableDictionary *disabled = [base mutableCopy];
+        [disabled setObject:@3 forKey:@"revision"];
+        check(stats, disabled, owner, disabled, disabled, YES, 3);
         check(base, next, owner, custom(@[@"file:///tmp"]), base, NO, 3);
         check(base, custom(@[@"https://fake.example"]), owner, next, next, YES, 3);
         check(next, base, owner, base, next, NO, 3);

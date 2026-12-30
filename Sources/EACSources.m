@@ -6,6 +6,10 @@ NSString *EACCatalogRoot(void) {
     return @"https://raw.githubusercontent.com/Roylax1337/EeveeAntiCensor/refs/heads/main/catalog";
 }
 
+NSString *EACSourceHint(void) {
+    return [EACCatalogRoot() stringByAppendingString:@"/sources.json"];
+}
+
 NSDictionary *EACDefaultSources(void) {
     NSArray *roots = @[@"upstream", @"backup"];
     return @{@"schema":@1, @"revision":@1, @"checkMinutes":@30, @"refreshHours":@12,
@@ -37,8 +41,18 @@ static BOOL validRoot(NSString *root) {
     return YES;
 }
 
+// No free-form URL, path, port or query. Only an owner-approved Worker
+// can receive the daily request. Missing host keeps the GitHub-only path.
+NSString *EACStatisticsHost(NSDictionary *plan) {
+    NSString *host = [plan objectForKey:@"statisticsHost"];
+    if (!matches(host, @"^eac-stats[.][a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?[.]workers[.]dev\\z")) return nil;
+    return host;
+}
+
 BOOL EACValidSources(id plan) {
-    if (![plan isKindOfClass:NSDictionary.class] || [plan count] != 5 ||
+    if (![plan isKindOfClass:NSDictionary.class]) return NO;
+    BOOL stats = [plan objectForKey:@"statisticsHost"] != nil;
+    if ([plan count] != (stats ? 6 : 5) || (stats && !EACStatisticsHost(plan)) ||
         !integer([plan objectForKey:@"schema"], 1, 1) ||
         !integer([plan objectForKey:@"revision"], 1, 2147483647) ||
         !integer([plan objectForKey:@"checkMinutes"], 15, 1440) ||

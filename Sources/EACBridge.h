@@ -21,7 +21,9 @@ typedef enum {
     EACCatalogChecked, EACCatalogPartial, EACCatalogUnavailable
 } EACCatalogResult;
 typedef void (^EACCatalogCompletion)(EACCatalogResult result);
-void EACReadCatalogSource(void (^ _Nonnull completion)(NSString * _Nonnull summary));
+_Bool EACStatisticsEnabled(void);
+void EACSetStatisticsEnabled(_Bool enabled);
+void EACReadCatalogSource(void (^ _Nonnull completion)(NSString * _Nonnull summary, NSString * _Nullable host));
 void EACRefreshCatalog(EACCatalogCompletion _Nonnull completion);
 void EACReadStatus(void (^ _Nonnull completion)(EACStatus status, NSString * _Nullable detail, int signal));
 void EACReadPrefetch(void (^ _Nonnull completion)(NSString * _Nonnull summary));
