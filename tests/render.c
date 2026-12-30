@@ -9,13 +9,16 @@
 
 typedef bool BOOL;
 typedef unsigned UInt32, AudioUnitRenderActionFlags;
-typedef struct { atomic_uint flags, bytes, channels; double rate; } Format;
+#define YES true
+#define NO false
+#include "format.inc"
 typedef struct { Format hardware; } Output;
 typedef struct { UInt32 mNumberChannels, mDataByteSize; void *mData; } Buffer;
 typedef struct { UInt32 mNumberBuffers; Buffer mBuffers[2]; } AudioBufferList;
 typedef void EeveeTimePitch;
 enum {
-    kAudioFormatFlagIsFloat = 1, kAudioFormatFlagIsNonInterleaved = 32,
+    kAudioFormatFlagIsFloat = 1, kAudioFormatFlagIsBigEndian = 2,
+    kAudioFormatFlagIsSignedInteger = 4, kAudioFormatFlagIsNonInterleaved = 32,
     kLinearPCMFormatFlagsSampleFractionMask = 0x1F80,
     kLinearPCMFormatFlagsSampleFractionShift = 7,
     kAudioUnitRenderAction_OutputIsSilence = 16, kAudioUnitRenderAction_PostRenderError = 256,
@@ -26,7 +29,6 @@ enum {
 #define EqualizerRun(...) ((void)0, false)
 #define EeveeTimePitchChannels(unit) 2
 #define EeveeTimePitchProcess(...) false
-#define rateOf(hardware) ((hardware)->rate)
 
 static atomic_bool sg_engaged;
 static atomic_bool ready, spotifyOnly;
@@ -46,7 +48,9 @@ static int16_t pcm[N * 240];
 static union { float f[2*N]; int32_t i[2*N]; int16_t s[2*N]; } storage[2];
 
 static void check(unsigned bytes, bool floating, bool split, unsigned rate) {
-    Output out = {{(floating ? 1u : 0u) | (split ? 32u : 0u), bytes, 2, rate}};
+    unsigned format = (floating ? kAudioFormatFlagIsFloat : kAudioFormatFlagIsSignedInteger)
+                      | (split ? kAudioFormatFlagIsNonInterleaved : 0);
+    Output out = {.hardware = {.flags = format, .channels = 2, .bytes = bytes, .rate = rate}};
     AudioBufferList data = {.mNumberBuffers = split ? 2u : 1u};
     for (unsigned b = 0; b < data.mNumberBuffers; ++b) {
         data.mBuffers[b] = (Buffer){split ? 1u : 2u, bytes*N*(split ? 1u : 2u), &storage[b]};
@@ -54,8 +58,19 @@ static void check(unsigned bytes, bool floating, bool split, unsigned rate) {
     cursor = (EACSync){.pcm = pcm, .length = N*120, .rate = rate};
     ready = true;
     installed = ++generation;
+    // A route change can leave the format temporarily incomplete. Neither
+    // that nor unsupported PCM should consume a replacement frame.
+    unsigned flags = 0;
+    out.hardware.seq = 1;
+    processInPlace(&out, NULL, &flags, N, &data);
+    assert(cursor.cursor == 0);
+    out.hardware.seq = 2;
+    out.hardware.flags = format | kAudioFormatFlagIsBigEndian;
+    processInPlace(&out, NULL, &flags, N, &data);
+    assert(cursor.cursor == 0);
+    out.hardware.flags = format;
     for (int step = 0; step < 110; ++step) {
-        unsigned flags = 0;
+        flags = 0;
         memset(storage, 0, sizeof storage);
         if (step < 4 || step == 104) {
             for (int i = 0; i < N*2; ++i) {

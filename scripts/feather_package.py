@@ -12,11 +12,6 @@ import tempfile
 from verify_package import require
 from prepare_eevee import EEVEE_VERSION, version
 
-# These are the arm64 Orion 1.0.2 files used by Cyan in upstream IPA builds.
-ORION = ("https://raw.githubusercontent.com/asdfzxcvbn/pyzule-rw/"
-         "740d3716dcd98c20c000f12cdb88f1f0b2a533a4/cyan/extras/Orion.framework/")
-LICENSE = ("https://raw.githubusercontent.com/theos/orion/"
-           "f9a1b2d194849da9d4769ed08526d985fdaf1f0c/LICENSE.md")
 LIB = Path("var/jb/Library")
 DYLIB = LIB / "MobileSubstrate/DynamicLibraries"
 FRAMEWORKS = LIB / "Frameworks"
@@ -24,13 +19,6 @@ BUNDLE = LIB / "Application Support/EeveeSpotify.bundle"
 SHADER = "KaraokeBackgroundShader.metallib"
 TWEAKS = ("EeveeSpotify.dylib", "zxPluginsInject.dylib")
 FRAMEWORK_NAMES = ("EeveeSwiftProtobuf", "Orion")
-
-
-def fetch(url, dest, digest):
-    subprocess.run(["curl", "-fsSL", "--proto", "=https", "--retry", "3",
-                    "--max-time", "50", url, "-o", dest], check=True)
-    require(hashlib.sha256(dest.read_bytes()).hexdigest() == digest,
-            f"Checksum mismatch for {dest.name}")
 
 
 def stage(build, tree):
@@ -51,16 +39,11 @@ def stage(build, tree):
         for name in ("EeveeSwiftProtobuf", "Info.plist"):
             shutil.copyfile(src / proto / name, tree / proto / name)
 
-    orion = tree / FRAMEWORKS / "Orion.framework"
-    orion.mkdir()
-    fetch(ORION + "Orion", orion / "Orion",
-          "290889165a4d156a41ed29c88015083e40b5101153e52fa462f2a25d4942a4e8")
-    fetch(ORION + "Info.plist", orion / "Info.plist",
-          "b3b9ce166f994293d94ed46a81476df2c78db7c25cf076d29571721aaceeb375")
+    # The IPA layout has a single copy alongside EeveeSwiftProtobuf.
+    shutil.copytree(build / "Orion.framework", tree / FRAMEWORKS / "Orion.framework")
     notices = tree / BUNDLE / "Licenses"
     notices.mkdir(exist_ok=True)
-    fetch(LICENSE, notices / "Orion.txt",
-          "5afa9b37c934d452ecd7d3c184367657f279149add82a6d62b0ca23490b116a4")
+    shutil.copyfile(build / "Orion.txt", notices / "Orion.txt")
     shutil.copyfile(staged / "LICENSE", notices / "Eevee.txt")
     shutil.copyfile(build / "swift-protobuf/LICENSE.txt", notices / "SwiftProtobuf.txt")
     header = (staged / "modules/fishhook/fishhook.c").read_text().split("#include", 1)[0]

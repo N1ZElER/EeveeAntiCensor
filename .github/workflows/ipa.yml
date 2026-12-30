@@ -1,5 +1,5 @@
 name: Build IPA
-run-name: Build IPA · Patched + NoPatch · Pixie 1.4
+run-name: Build IPA · Patched + NoPatch · Eevee 7.6.0 · Pixie 1.5
 
 on:
   workflow_dispatch:
@@ -117,7 +117,7 @@ jobs:
           echo "EAC_VERSION=$(cat VERSION)" >> "$GITHUB_ENV"
           {
             printf '### EeveeAntiCensor %s · IPA\n\n' "$(cat VERSION)"
-            echo 'Patched + NoPatch · Spotify 9.2.2 · Pixie 1.4'
+            echo 'Patched + NoPatch · Spotify 9.2.2 · Eevee 7.6.0 · Pixie 1.5'
             echo '~~~'
             cat "$RUNNER_TEMP/eac-ipa/output/SHA256SUMS.txt"
             echo '~~~'

@@ -54,11 +54,14 @@ def verify_tree(root, mode="feather"):
 
     framework = base / "Frameworks/EeveeSwiftProtobuf.framework"
     protobuf = framework / "EeveeSwiftProtobuf"
+    orion = base / "Frameworks/EeveeSpotify/Orion.framework/Orion"
+    require(list(root.rglob("Orion.framework")) == [orion.parent],
+            "Expected one bundled copy of Orion in Eevee's private framework directory")
 
     resources = base / "Application Support/EeveeSpotify.bundle"
 
     if mode != "feather":
-        for notice in ("Eevee", "SwiftProtobuf", "Sources"):
+        for notice in ("Eevee", "SwiftProtobuf", "Orion", "Sources"):
             path = resources / "Licenses" / (notice + ".txt")
             require(path.is_file() and path.stat().st_size, f"Missing {notice} notice")
 
@@ -69,6 +72,8 @@ def verify_tree(root, mode="feather"):
         resources / "Info.plist",
         framework / "Info.plist",
         protobuf,
+        orion,
+        orion.parent / "Info.plist",
     ):
         require(
             file.is_file()
@@ -98,7 +103,7 @@ def verify_tree(root, mode="feather"):
         require(marker in binary,
                 f"Missing EAC marker {marker!r}")
 
-    for path in (library, protobuf):
+    for path in (library, protobuf, orion):
         subprocess.run(
             ["xcrun", "lipo", path,
              "-verify_arch", "arm64"],
@@ -124,6 +129,13 @@ def verify_tree(root, mode="feather"):
 
     require(expected in links,
             "Unexpected protobuf linkage")
+    require("@rpath/Orion.framework/Orion" in links,
+            "Expected bundled Orion linkage")
+    commands = subprocess.check_output(
+        ["xcrun", "otool", "-arch", "arm64", "-l", library], text=True)
+    orion_path = ("@loader_path/.jbroot/Library/Frameworks/EeveeSpotify"
+                  if mode == "roothide" else "@loader_path/../../Frameworks/EeveeSpotify")
+    require(f"path {orion_path} " in commands, "Missing search path for bundled Orion")
 
     require("SpotifyAudioProbe" not in links,
             "Pixie must remain optional")
@@ -177,8 +189,8 @@ def main(package, destination, mode="feather"):
         dependencies = field(package, "Depends")
 
         require(
-            "dev.theos.orion" in dependencies,
-            "Missing Orion dependency"
+            "dev.theos.orion" not in dependencies,
+            "Eevee 7.6 bundles Orion and must not require a separate package"
         )
 
         require(

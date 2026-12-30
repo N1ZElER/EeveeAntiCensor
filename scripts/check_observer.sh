@@ -25,8 +25,8 @@ if [[ $(uname -s) == Linux ]]; then
     echo "b354c48b4da0c515870e9e1c5280b0cb62e7cdb1302b91957048c17ff657481a  $notes" | sha256sum -c -
     flags+=(-resource-dir "$resources")
 fi
-# Only logging, lyrics and gesture dependencies are stubs. The playback
-# observer, tracker, Spotify protocols and EAC bridge are the staged sources.
+# Isolate logging, lyrics, gestures and speed preferences. The observer,
+# tracker, metadata capture, Spotify protocols and EAC bridge are real.
 cat > "$out/Observer.swift" <<'SWIFT'
 import Foundation
 import EeveeSpotifyC
@@ -60,6 +60,14 @@ func checkObserver(_ state: AnyObject, _ queue: AnyObject) {
 func publishSavedLyrics(trackId: String) {}
 func writeDebugLog(_ message: String) {}
 func karaokeDumpClassMethods(_ label: String, of object: AnyObject?) {}
+enum SpeedPitch {
+    static var speedAvailable: Bool { false }
+    static var speed: Double { 1.0 }
+}
+final class CascadeJobCenter {
+    static let shared = CascadeJobCenter()
+    func notePlayingTrack(_ trackId: String) {}
+}
 final class KaraokeLyricsStore {
     static let shared = KaraokeLyricsStore()
     func notify() {}
@@ -75,6 +83,7 @@ grep -q 'didChangeQueue.*EACQueueChanged(queue)' "$out/Observer.swift"
 grep -q 'EACObserveState(state)' "$src/Karaoke/KaraokePlaybackTracker.swift"
 swiftc "${flags[@]}" -typecheck -I "$c/EACBridge" -I "$c/include" \
     "$out/Observer.swift" "$src/Karaoke/KaraokePlaybackTracker.swift" \
+    "$src/Lyrics/Models/TrackMetadataCapture.swift" \
     "$src/Lyrics/Models/Headers/SPTPlayerTrack.swift" "$src/Shared/Models/Headers/SPTURL.swift"
 view="$src/Settings/Views/EACStatusView.swift"
 updates="$src/Settings/Views/EACUpdates.swift"

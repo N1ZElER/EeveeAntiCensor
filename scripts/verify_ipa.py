@@ -11,7 +11,7 @@ from collections import Counter
 from pathlib import Path, PurePosixPath
 from zipfile import BadZipFile, ZipFile
 
-from prepare_eevee import REV
+from prepare_eevee import PIXIE_VERSION, REV
 
 APP = "Payload/Spotify.app/"
 FRAMEWORKS = APP + "Frameworks/"
@@ -218,7 +218,7 @@ def verify_report(path):
     report_file = path.with_suffix(".build.json")
     require(report_file.is_file(), "Missing Pixie build report")
     report = json.loads(report_file.read_bytes())
-    require(isinstance(report, dict) and report.get("source_commit") == REV and report.get("pixie_version") == "1.4"
+    require(isinstance(report, dict) and report.get("source_commit") == REV and report.get("pixie_version") == PIXIE_VERSION
             and report.get("spotify_version") == "9.2.2" and report.get("spotify_uuid") == UUID,
             "Pixie report does not match the pinned target")
     with path.open("rb") as f:

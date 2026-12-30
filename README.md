@@ -16,7 +16,7 @@
 [![Версия](https://img.shields.io/github/v/release/Roylax1337/EeveeAntiCensor?include_prereleases&label=EeveeAntiCensor)](https://github.com/Roylax1337/EeveeAntiCensor/releases)
 ![iOS](https://img.shields.io/badge/iOS-16.1%2B-555)
 ![Spotify](https://img.shields.io/badge/Spotify-9.2.2-1DB954)
-![Eevee](https://img.shields.io/badge/Eevee-7.5.1-555)
+![Eevee](https://img.shields.io/badge/Eevee-7.6.0-555)
 
 [Eevee](#возможности-eeveespotify) · [Антицензура](#возможности) · [Установка](#установка) · [Первый запуск](#первый-запуск) · [Интерфейс](#интерфейс) · [Кеш](#кеш-замен) · [Офлайн-замены](#офлайн-замены) · [Серые треки](#серые-треки-и-регион-аккаунта) · [FAQ](#faq)
 
@@ -30,17 +30,17 @@ EeveeAntiCensor — твик антицензуры для Spotify на iOS на
 
 ## Возможности EeveeSpotify
 
-EeveeAntiCensor не заменяет Eevee: это его сборка с дополнительным модулем антицензуры. В основе — [EeveeSpotifyReincarnated 7.5.1](https://github.com/SideloadLabs/EeveeSpotifyReincarnated/releases/tag/7.5.1).
+EeveeAntiCensor не заменяет Eevee: это его сборка с дополнительным модулем антицензуры. В основе — [EeveeSpotifyReincarnated 7.6.0](https://github.com/SideloadLabs/EeveeSpotifyReincarnated/releases/tag/7.6.0).
 
 - Воспроизведение по запросу, управление очередью и перемотка.
 - Тексты песен из LRCLIB, Genius, PetitLyrics и SpicyLyrics.
 - 15-полосный эквалайзер, пресеты, настройка скорости и тональности.
 - Настройки внешнего вида, Liquid Glass и фильтры главного экрана.
-- Штатные загрузки Spotify, управление офлайн-медиатекой (Pixie Manager 1.4) и офлайн-тексты — в готовых IPA; в DEB для джейлбрейка эта функция загрузок не входит.
+- Штатные загрузки Spotify, управление офлайн-медиатекой (Pixie Manager 1.5) и офлайн-тексты — в готовых IPA; в DEB для джейлбрейка эта функция загрузок не входит.
 
 AntiCensor добавляет поиск, синхронизацию, подмену и сохранение версий без цензуры. Для подмены используйте скорость 1× без кроссфейда. Некоторые серверные возможности Spotify остаются ограниченными.
 
-[Исходный проект EeveeSpotifyReincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated) · [Возможности версии 7.5.1](https://github.com/SideloadLabs/EeveeSpotifyReincarnated/releases/tag/7.5.1)
+[Исходный проект EeveeSpotifyReincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated) · [Возможности версии 7.6.0](https://github.com/SideloadLabs/EeveeSpotifyReincarnated/releases/tag/7.6.0)
 
 ## Возможности
 
@@ -62,7 +62,7 @@ AntiCensor добавляет поиск, синхронизацию, подме
 >
 > После подключения сервера при одной из проверок каталога в сутки передаются версия твика и интервал с предыдущей отметки (первая отметка, 1–29 дней или 30+). Аккаунт Spotify, ID устройства и история прослушивания в статистику не входят. При соединении Cloudflare видит IP-адрес. Без настроенного сервера статистика не отправляется. [Как устроен подсчёт и какие данные сохраняются](analytics/README.md).
 
-**Требования:** iPhone с iOS 16.1 или новее, Spotify 9.2.2. Основа всех сборок — Eevee 7.5.1. Для готовой IPA джейлбрейк не нужен; для DEB нужен соответствующий джейлбрейк. Конкретный установщик может требовать более новую iOS.
+**Требования:** iPhone с iOS 16.1 или новее, Spotify 9.2.2. Сборки из текущих исходников используют Eevee 7.6.0. Для готовой IPA джейлбрейк не нужен; для DEB нужен соответствующий джейлбрейк. Конкретный установщик может требовать более новую iOS.
 
 ### Какой файл выбрать?
 
@@ -223,7 +223,7 @@ https://github.com/user-attachments/assets/e9d61630-6452-4ab7-8a89-24e7c1366bb0
 Слушайте скачанные в Spotify песни без цензуры даже без интернета: AntiCensor сохраняет доступные оригиналы в отдельном хранилище. Они остаются после очистки кеша AntiCensor и не ограничиваются его лимитом 4 ГБ.
 
 > [!IMPORTANT]
-> Для офлайн-прослушивания сам трек должен быть скачан в Spotify, а подходящая замена — сохранена в AntiCensor. Подмена по-прежнему требует синхронизации звука. Для массового сохранения нужна работающая функция загрузок Eevee (Pixie Manager 1.4). В DEB Rootless / RootHide она не входит: ручное сохранение и сохранение при прослушивании доступны, массовое сохранение загрузок — нет.
+> Для офлайн-прослушивания сам трек должен быть скачан в Spotify, а подходящая замена — сохранена в AntiCensor. Подмена по-прежнему требует синхронизации звука. Для массового сохранения нужна работающая функция загрузок Eevee (Pixie Manager 1.5). В DEB Rootless / RootHide она не входит: ручное сохранение и сохранение при прослушивании доступны, массовое сохранение загрузок — нет.
 
 ### Как скачать замены для всей офлайн-библиотеки?
 
@@ -397,8 +397,8 @@ AntiCensor не меняет регион аккаунта и не снимае�
 
 EeveeAntiCensor is an iOS tweak based on EeveeSpotifyReincarnated that automatically and seamlessly replaces censored Spotify tracks with matching uncensored recordings from community catalogs during playback. It synchronizes the audio in real time and preserves Spotify's native playback controls. If no suitable recording is available or synchronization fails, Spotify audio continues playing.
 
-- Compatibility: iOS 16.1+, Spotify 9.2.2, Eevee 7.5.1 included. No jailbreak is required for prebuilt IPAs; DEB packages require the matching jailbreak.
-- Base tweak: [EeveeSpotifyReincarnated 7.5.1](https://github.com/SideloadLabs/EeveeSpotifyReincarnated/releases/tag/7.5.1) provides playback and queue controls, custom lyrics, a 15-band equalizer, speed/pitch controls and UI customization. Eevee also supports native downloads and offline-library management through its Pixie Manager 1.4 feature, when available in the build. AntiCensor adds uncensored replacement playback and storage.
+- Compatibility: iOS 16.1+, Spotify 9.2.2, Eevee 7.6.0 included. No jailbreak is required for prebuilt IPAs; DEB packages require the matching jailbreak.
+- Base tweak: [EeveeSpotifyReincarnated 7.6.0](https://github.com/SideloadLabs/EeveeSpotifyReincarnated/releases/tag/7.6.0) provides playback and queue controls, custom lyrics, a 15-band equalizer, speed/pitch controls and UI customization. Eevee also supports native downloads and offline-library management through its Pixie Manager 1.5 feature, when available in the build. AntiCensor adds uncensored replacement playback and storage.
 - Installation: use the appropriate prebuilt IPA for your signing method (Patched for certificate-based signing (Feather is the documented method; ESign and Scarlet are alternatives whose compatibility with this build is not confirmed), regular IPA for SideStore; Patched IPA for TrollStore on supported iOS versions), or use the matching Rootless / RootHide DEB on a jailbroken device. Since beta.17, release DEBs are not intended for IPA injection.
 - CarPlay: replacement audio works when playback is processed on the iPhone, including Bluetooth and CarPlay audio output. Displaying Spotify on the CarPlay screen requires a signing profile with CarPlay entitlements or a TrollStore installation retaining the required entitlements. The AntiCensor CarPlay interface has not been developed or tested. Remote Spotify Connect playback is not supported.
 - Setup: Spotify Settings → Eevee → AntiCensor. Load the catalog, enable automatic replacement, disable crossfade and use 1× playback speed.
@@ -406,7 +406,7 @@ EeveeAntiCensor is an iOS tweak based on EeveeSpotifyReincarnated that automatic
 - First playback: if the original recording is not cached, the tweak downloads the entire file before synchronization. Download time depends on connection speed, file size and the source server. Spotify continues playing while the replacement is prepared.
 - Download progress, transfer speed and colored signal bars are shown in the full player and AntiCensor settings. Error details and retry options are available when applicable.
 - Replacement cache: 256 MB (default), 512 MB, 1 GB, 2 GB or 4 GB. Settings show actual storage usage and saved audio-file count, plus estimated track capacity for each limit. Cached originals can be reused without downloading again; this is not a standalone Spotify offline mode.
-- Offline replacements (beta.17): save matching uncensored recordings independently of the temporary cache. With Eevee’s native-download feature (Pixie Manager 1.4), scan actually downloaded Spotify tracks and save missing replacements manually or automatically. Keep-on-playback also works for tracks not downloaded in Spotify. Spotify tracks must also be playable offline, and replacement audio must still synchronize. Rootless / RootHide DEBs do not include Eevee’s native-download feature, so bulk and automatic saving from the download list are unavailable there. Manual saving and keep-on-playback remain available.
+- Offline replacements (beta.17): save matching uncensored recordings independently of the temporary cache. With Eevee’s native-download feature (Pixie Manager 1.5), scan actually downloaded Spotify tracks and save missing replacements manually or automatically. Keep-on-playback also works for tracks not downloaded in Spotify. Spotify tracks must also be playable offline, and replacement audio must still synchronize. Rootless / RootHide DEBs do not include Eevee’s native-download feature, so bulk and automatic saving from the download list are unavailable there. Manual saving and keep-on-playback remain available.
 
 **Download IPA:** [Telegram](https://t.me/EeveeAntiCensor) · [4PDA](https://4pda.to/forum/index.php?showtopic=697113&view=findpost&p=146580948)
 

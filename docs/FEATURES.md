@@ -4,9 +4,9 @@
 
 ## Возможности EeveeSpotify
 
-EeveeAntiCensor основан на EeveeSpotifyReincarnated 7.5.1 и дополняет его антицензурой. Возможности Eevee сохраняются: расширенное управление воспроизведением, сторонние тексты песен, эквалайзер и оформление интерфейса. В число функций Eevee входят штатные загрузки Spotify и управление офлайн-медиатекой через Pixie Manager 1.4 (при наличии в сборке). AntiCensor использует эту функцию для массового сохранения замен.
+EeveeAntiCensor основан на EeveeSpotifyReincarnated 7.6.0 и дополняет его антицензурой. Возможности Eevee сохраняются: расширенное управление воспроизведением, сторонние тексты песен, эквалайзер и оформление интерфейса. В число функций Eevee входят штатные загрузки Spotify и управление офлайн-медиатекой через Pixie Manager 1.5 (при наличии в сборке). AntiCensor использует эту функцию для массового сохранения замен.
 
-См. [релиз Eevee 7.5.1](https://github.com/SideloadLabs/EeveeSpotifyReincarnated/releases/tag/7.5.1). Обычная подмена и сохранение при прослушивании не требуют функции загрузок Eevee; массовое сохранение замен использует её интерфейс списка фактически скачанных треков. Функция загрузок Eevee (Pixie) включается в готовые IPA, но отсутствует в DEB Rootless / RootHide. Настройки скорости Eevee доступны, но для работы подмены нужна скорость 1× без кроссфейда.
+См. [релиз Eevee 7.6.0](https://github.com/SideloadLabs/EeveeSpotifyReincarnated/releases/tag/7.6.0). Обычная подмена и сохранение при прослушивании не требуют функции загрузок Eevee; массовое сохранение замен использует её интерфейс списка фактически скачанных треков. Функция загрузок Eevee (Pixie) включается в готовые IPA, но отсутствует в DEB Rootless / RootHide. Настройки скорости Eevee доступны, но для работы подмены нужна скорость 1× без кроссфейда.
 
 ## Офлайн-замены · beta.17
 
@@ -30,7 +30,7 @@ EeveeAntiCensor основан на EeveeSpotifyReincarnated 7.5.1 и допол
 
 Перед новой сетевой загрузкой код проверяет наличие не менее 532 МиБ свободного места (512 МиБ резерва + 20 МиБ запаса). Это не жёсткий общий лимит библиотеки. В интерфейсе показаны размер и число сохранённых файлов, прогресс проверки, новые сохранения и ошибки. После удаления сохранённых замен оба автоматических режима выключаются; обычный кеш и загрузки Spotify не удаляются.
 
-Исходники: [EACOffline.m](../Sources/EACOffline.m), [EACOfflineSystem.m](../Sources/EACOfflineSystem.m), [EACLibrary.m](../Sources/EACLibrary.m), [EACStatusView.swift](../Sources/EACStatusView.swift), [EACNative.m](../Sources/EACNative.m). Интерфейс Pixie: [Eevee 7.5.1](https://github.com/SideloadLabs/EeveeSpotifyReincarnated/blob/f733e46063398fd64e86e7e520cb51652aead8af/Sources/EeveeSpotifyC/PixieArtistDownloads.m), [чтение списка загрузок](https://github.com/SideloadLabs/EeveeSpotifyReincarnated/blob/f733e46063398fd64e86e7e520cb51652aead8af/NativeDownloads/src/Library/OfflineLibraryCatalog.m), [уведомления о завершении](https://github.com/SideloadLabs/EeveeSpotifyReincarnated/blob/f733e46063398fd64e86e7e520cb51652aead8af/NativeDownloads/src/Diagnostics/NativeErrorLog.m).
+Исходники: [EACOffline.m](../Sources/EACOffline.m), [EACOfflineSystem.m](../Sources/EACOfflineSystem.m), [EACLibrary.m](../Sources/EACLibrary.m), [EACStatusView.swift](../Sources/EACStatusView.swift), [EACNative.m](../Sources/EACNative.m). Интерфейс Pixie: [Eevee 7.6.0](https://github.com/SideloadLabs/EeveeSpotifyReincarnated/blob/741d761624f18db948d0f7fff11d8681d6712b31/Sources/EeveeSpotifyC/PixieArtistDownloads.m), [чтение списка загрузок](https://github.com/SideloadLabs/EeveeSpotifyReincarnated/blob/741d761624f18db948d0f7fff11d8681d6712b31/NativeDownloads/src/Library/OfflineLibraryCatalog.m), [уведомления о завершении](https://github.com/SideloadLabs/EeveeSpotifyReincarnated/blob/741d761624f18db948d0f7fff11d8681d6712b31/NativeDownloads/src/Diagnostics/NativeErrorLog.m).
 
 ## Поиск и синхронизация
 
@@ -57,7 +57,7 @@ EeveeAntiCensor основан на EeveeSpotifyReincarnated 7.5.1 и допол
 ## Функции beta.14
 
 > [!NOTE]
-> Функции ниже опубликованы в [1.0.0-beta.14](https://github.com/Roylax1337/EeveeAntiCensor/releases/tag/v1.0.0-beta.14). Совместимость: iOS 16.1+, Spotify 9.2.2, Eevee 7.5.1.
+> Функции ниже опубликованы в [1.0.0-beta.14](https://github.com/Roylax1337/EeveeAntiCensor/releases/tag/v1.0.0-beta.14). Совместимость: iOS 16.1+, Spotify 9.2.2, Eevee 7.6.0.
 
 ### Поиск
 

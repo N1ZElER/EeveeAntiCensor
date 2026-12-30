@@ -88,6 +88,7 @@ if [[ "$mode" != feather ]]; then
     prepare_args+=(--native)
 fi
 python3 "$project/scripts/prepare_eevee.py" "${prepare_args[@]}"
+python3 "$project/scripts/prepare_orion.py" "$out"
 if [[ "${EAC_REQUIRE_PIXIE:-0}" == 1 ]]; then
     header="$out/staged/Sources/EeveeSpotifyC/EAC/EACCapabilities.h"
     for api in EAC_LIBRARY_BRIDGE EAC_LIBRARY_METADATA; do
@@ -124,6 +125,7 @@ if [[ "$mode" != feather ]]; then
     mkdir -p "$notices"
 
     cp LICENSE "$notices/Eevee.txt"
+    cp "$out/Orion.txt" "$notices/Orion.txt"
 
     cp "$SRC_DIR/LICENSE.txt" \
         "$notices/SwiftProtobuf.txt"
@@ -136,6 +138,7 @@ if [[ "$mode" != feather ]]; then
 fi
 
 gmake package FINALPACKAGE=1 \
+    ORION_FRAMEWORK_SRC="$out/Orion.framework" \
     THEOS_PACKAGE_SCHEME="$scheme"
 
 debs=(packages/*.deb)

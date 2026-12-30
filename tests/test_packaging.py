@@ -44,7 +44,7 @@ Version: {stage.EEVEE_VERSION}
 Architecture: iphoneos-arm
 Description: A tweak to get Spotify Premium for free, just like Spotilife
 Maintainer: jaydenjcpy
-Depends: ${{ORION}}, firmware (>= 16.1)
+Depends: firmware (>= 16.1)
 
 """)
         stage.configure_build(self.root, native)
@@ -63,7 +63,7 @@ Depends: ${{ORION}}, firmware (>= 16.1)
     @unittest.skipUnless(shutil.which("dpkg-deb"), "requires dpkg-deb")
     def test_deb_metadata(self):
         self.configure(True)
-        control = (self.root / "control").read_text().replace("${ORION}", "dev.theos.orion")
+        control = (self.root / "control").read_text()
         self.assertNotIn("\n\n", control)
         metadata = self.root / "package/DEBIAN"
         metadata.mkdir(parents=True)
@@ -90,6 +90,40 @@ Depends: ${{ORION}}, firmware (>= 16.1)
                                  f"{checksum}  {copied.name}\n")
                 with self.assertRaisesRegex(SystemExit, "Unexpected architecture"):
                     deb.main(package, self.root / "wrong", "rootless" if mode == "roothide" else "roothide")
+
+    def test_bundled_orion(self):
+        lib = self.root / "Library"
+        dylibs = lib / "MobileSubstrate/DynamicLibraries"
+        frameworks = lib / "Frameworks"
+        orion = frameworks / "EeveeSpotify/Orion.framework"
+        proto = frameworks / "EeveeSwiftProtobuf.framework"
+        bundle = lib / "Application Support/EeveeSpotify.bundle"
+        for folder in (dylibs, orion, proto, bundle / "Licenses"):
+            folder.mkdir(parents=True)
+        for name in ("Eevee", "Orion", "SwiftProtobuf", "Sources"):
+            (bundle / "Licenses" / (name + ".txt")).write_text("fixture")
+        for folder in (orion, proto, bundle):
+            (folder / "Info.plist").write_bytes(b"fixture")
+        (orion / "Orion").write_bytes(b"fixture")
+        (proto / "EeveeSwiftProtobuf").write_bytes(b"fixture")
+        (dylibs / "KaraokeBackgroundShader.metallib").write_bytes(b"fixture")
+        (dylibs / "EeveeSpotify.plist").write_bytes(b"com.spotify.client")
+        (dylibs / "EeveeSpotify.dylib").write_bytes(
+            b"EACDecodedTrack EACCatalog EACOverlay EACRowState EACOfflineAutomatic "
+            b"EACOfflineKeepPlayed EACUsageDisabled com.roylax1337.eac.native")
+        with patch.object(deb.subprocess, "run"), patch.object(deb.subprocess, "check_output") as inspect:
+            for mode in ("rootless", "roothide"):
+                base = "@loader_path/.jbroot/Library/Frameworks" if mode == "roothide" else "@loader_path/../../Frameworks"
+                protobuf = base if mode == "roothide" else "@rpath"
+                links = f"{protobuf}/EeveeSwiftProtobuf.framework/EeveeSwiftProtobuf\n@rpath/Orion.framework/Orion"
+                inspect.side_effect = [links, f"path {base}/EeveeSpotify (offset 12)"]
+                deb.verify_tree(self.root, mode)
+                inspect.side_effect = [links, "path /Library/Frameworks (offset 12)"]
+                with self.assertRaisesRegex(SystemExit, "search path for bundled Orion"):
+                    deb.verify_tree(self.root, mode)
+            (frameworks / "Orion.framework").mkdir()
+            with self.assertRaisesRegex(SystemExit, "one bundled copy"):
+                deb.verify_tree(self.root, "rootless")
 
     def fixture(self, mode="clean", build="920202587"):
         # The input is an inert header with no instructions or audio.
@@ -147,7 +181,7 @@ Depends: ${{ORION}}, firmware (>= 16.1)
 
     def test_report_and_relink_sources_match_the_output(self):
         path = self.fixture("Patched")
-        report = {"source_commit": stage.REV, "pixie_version": "1.4", "spotify_version": "9.2.2",
+        report = {"source_commit": stage.REV, "pixie_version": "1.5", "spotify_version": "9.2.2",
                   "spotify_uuid": ipa.UUID, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
         manifest = path.with_suffix(".build.json")
         manifest.write_text(json.dumps(report))
@@ -159,6 +193,9 @@ Depends: ${{ORION}}, firmware (>= 16.1)
             target.parent.mkdir(exist_ok=True, parents=True)
             target.write_bytes(b"fixture")
         ipa.verify_report(path)
+        manifest.write_text(json.dumps({**report, "pixie_version": "1.4"}))
+        with self.assertRaisesRegex(SystemExit, "pinned target"):
+            ipa.verify_report(path)
         for field in ("sha256", "source_commit", "pixie_version", "spotify_uuid"):
             manifest.write_text(json.dumps({**report, field: "wrong"}))
             with self.subTest(field=field), self.assertRaises(SystemExit):

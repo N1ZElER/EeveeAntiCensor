@@ -9,9 +9,10 @@ import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-EEVEE_VERSION = "7.5.1"
-REV = "f733e46063398fd64e86e7e520cb51652aead8af"
-DIGEST = "439b2038461dd5aae5eae3aaa34ee8ae2fb1f7e93a91a6e524a93236081b34fb"
+EEVEE_VERSION = "7.6.0"
+PIXIE_VERSION = "1.5"
+REV = "741d761624f18db948d0f7fff11d8681d6712b31"
+DIGEST = "71b324f94fd15cfb034663abfb399fc1e15c6b5c99d9f8d0e857c0546f4e258d"
 
 
 def replace(path, old, new):
@@ -112,12 +113,7 @@ def stage(root, native=False):
         shutil.copyfile(ROOT / "Sources" / name, destination / name)
     (bridge / "module.modulemap").write_text('module EACBridge { header "EACBridge.h" export * }\n')
     configure_build(root, native)
-    if not native:
-        replace(k / "KaraokeMetalBackgroundView.swift",
-                'let metallibPath = "/Library/MobileSubstrate/DynamicLibraries/KaraokeBackgroundShader.metallib"',
-                'let metallibPath = Bundle.main.path(forResource: "KaraokeBackgroundShader", '
-                'ofType: "metallib", inDirectory: "EeveeSpotify.bundle")\n'
-                '            ?? "/Library/MobileSubstrate/DynamicLibraries/KaraokeBackgroundShader.metallib"')
+    # Eevee 7.6 compiles its own embedded Metal shader in both layouts.
     startup = root / "Sources/EeveeSpotify/Tweak.x.swift"
     replace(startup, "import EeveeSpotifyC", "import EeveeSpotifyC\nimport EACBridge")
     shutil.copyfile(ROOT / "Sources/EACRows.x.swift", startup.with_name("EACRows.x.swift"))
