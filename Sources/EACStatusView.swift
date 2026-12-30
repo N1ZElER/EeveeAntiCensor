@@ -19,6 +19,7 @@ private struct EACPlayerClearance: View {
 
 private struct EACCatalogMenu: View {
     let subtitle: String
+    let sourceStatus: String
     @Environment(\.openURL) private var openURL
 
     private func source(_ title: String, icon: String, path: String) -> some View {
@@ -31,7 +32,10 @@ private struct EACCatalogMenu: View {
 
     var body: some View {
         Menu {
-            Section(header: Text("Источники каталога")) {
+            Section(header: Text(sourceStatus)) {
+                source("Резерв каталога", icon: "externaldrive", path: "Roylax1337/EeveeAntiCensor/tree/main/catalog")
+            }
+            Section(header: Text("Исходные проекты")) {
                 source("Spotify · AntiCensor Add-ons", icon: "music.note.list",
                        path: "Kochan29k/spotify-anticensor-addons/tree/main/data")
                 source("Яндекс Музыка · FkCensorData", icon: "music.note",
@@ -282,7 +286,9 @@ struct EACStatusView: View {
     @State private var signal: Int32 = 0
     private static let version = "@EAC_VERSION@"
     @State private var checkingCatalog = false
-    @State private var catalogMessage = "Автопроверка при запуске · 12 ч"
+    @State private var catalogMessage: String?
+    @State private var sourceStatus = "Загрузка источников…"
+    @State private var nextSourceRead = Date.distantPast
     @State private var checkingRelease = false
     @State private var releaseMessage = "Релизы GitHub, включая беты"
     @State private var available: EACRelease?
@@ -324,6 +330,10 @@ struct EACStatusView: View {
     private func refresh() {
         guard !reading else { return }
         reading = true
+        if Date() >= nextSourceRead {
+            nextSourceRead = Date().addingTimeInterval(5)
+            EACReadCatalogSource { sourceStatus = $0 }
+        }
         EACReadPrefetch { prefetch = $0 }
         EACReadStatus { snapshot, message, strength in
             status = snapshot
@@ -338,6 +348,7 @@ struct EACStatusView: View {
         checkingCatalog = true
         EACRefreshCatalog { result in
             checkingCatalog = false
+            EACReadCatalogSource { sourceStatus = $0 }
             switch result {
             case EACCatalogChecked:
                 catalogMessage = "Проверено в " + DateFormatter.localizedString(
@@ -416,10 +427,10 @@ struct EACStatusView: View {
                 }
                 SettingsLabel(title: "Предзагрузка", subtitle: prefetch,
                               icon: "text.line.first.and.arrowtriangle.forward", color: .blue)
-                EACCatalogMenu(subtitle: catalogLabel)
+                EACCatalogMenu(subtitle: catalogLabel, sourceStatus: sourceStatus)
                 Button(action: checkCatalog) {
                     SettingsLabel(title: "Обновить каталог",
-                                  subtitle: checkingCatalog ? "Загрузка источников…" : catalogMessage,
+                                  subtitle: checkingCatalog ? "Загрузка источников…" : (catalogMessage ?? sourceStatus),
                                   icon: "arrow.triangle.2.circlepath", color: .blue)
                 }
                 .disabled(checkingCatalog || status.phase == EACConflict)

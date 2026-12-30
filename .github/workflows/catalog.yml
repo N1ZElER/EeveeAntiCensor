@@ -1,0 +1,50 @@
+name: Catalog metadata backup
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: catalog-backup
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    if: >-
+      github.repository_id == '1495111744' &&
+      github.repository_owner_id == '58407493' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' ||
+       (github.actor == github.repository_owner && github.triggering_actor == github.repository_owner))
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          sparse-checkout: |
+            catalog
+            scripts
+            tests
+      - name: Test backup safeguards
+        run: python3 -m unittest discover -s tests -p test_catalog_backup.py
+      - name: Refresh metadata from upstream
+        id: refresh
+        continue-on-error: true
+        run: python3 scripts/catalog_backup.py
+      - name: Keep healthy updates even if another source is down
+        run: |
+          git add -- catalog/backup/{spotify,legacy,community}.json
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Refresh catalog metadata snapshots'
+            git push origin HEAD:main
+          fi
+      - name: Report unavailable sources
+        if: steps.refresh.outcome == 'failure'
+        run: |
+          echo '::error::One or more sources failed validation. Previous snapshots were retained.'
+          exit 1

@@ -72,7 +72,8 @@ def stage(root, native=False):
           "WARNING: Eevee metadata API unavailable. Matching by track ID only." if available else
           "WARNING: Eevee library API missing or changed. Only local saves enabled.", file=sys.stderr)
     for name in ("EACLibrary.h", "EACLibrary.m", "EACOffline.h", "EACOffline.m", "EACOfflineSystem.m",
-                 "EACSync.c", "EACSync.h", "EACCatalog.h", "EACCatalog.m", "EACStorage.h", "EACStorage.m",
+                 "EACSync.c", "EACSync.h", "EACCatalog.h", "EACCatalog.m", "EACSources.h", "EACSources.m",
+                 "EACCatalogFeed.h", "EACCatalogFeed.m", "EACStorage.h", "EACStorage.m",
                  "EACDecoder.h", "EACDecoder.m", "EACNative.m", "EACQueue.h", "EACQueue.m", "EACOverlay.m",
                  "EACPlayer.h", "EACNative.h", "EACBridge.h"):
         destination = bridge if name == "EACBridge.h" else c / "EAC"

@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "checkMinutes": 30,
+  "refreshHours": 12,
+  "metadata": {
+    "spotify": ["upstream", "backup"],
+    "legacy": ["upstream", "backup"],
+    "community": ["upstream", "backup"]
+  }
+}
