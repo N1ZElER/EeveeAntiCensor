@@ -30,7 +30,7 @@ NSURL *EACOfflineDirectory(void) {
     return dir;
 }
 
-void EACOfflineWatch(dispatch_queue_t queue, void (^network)(BOOL), dispatch_block_t foreground) {
+void EACOfflineWatch(dispatch_queue_t queue, void (^network)(BOOL), void (^activity)(BOOL)) {
     static nw_path_monitor_t monitor;
     monitor = nw_path_monitor_create();
     nw_path_monitor_set_queue(monitor, queue);
@@ -40,8 +40,16 @@ void EACOfflineWatch(dispatch_queue_t queue, void (^network)(BOOL), dispatch_blo
         network(connected);
     });
     nw_path_monitor_start(monitor);
-    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification
-        object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
-            dispatch_async(queue, foreground);
-        }];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSNotificationCenter *events = NSNotificationCenter.defaultCenter;
+        for (NSString *name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification]) {
+            [events addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
+                usingBlock:^(NSNotification *note) {
+                    BOOL active = [note.name isEqual:UIApplicationDidBecomeActiveNotification];
+                    dispatch_async(queue, ^{ activity(active); });
+                }];
+        }
+        BOOL active = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+        dispatch_async(queue, ^{ activity(active); });
+    });
 }

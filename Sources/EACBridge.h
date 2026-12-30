@@ -32,6 +32,7 @@ void EACSetCacheLimit(unsigned limitMB);
 void EACStartUI(void);
 void EACRowLayout(id _Nonnull row);
 void EACRowWillReuse(id _Nonnull row);
+void EACListLayout(id _Nonnull list);
 _Bool EACReplacementEnabled(void);
 void EACSetReplacementEnabled(_Bool enabled);
 

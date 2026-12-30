@@ -10,4 +10,4 @@ BOOL EACLibraryHasMetadata(void);
 void EACLibraryRead(void (^completion)(NSArray *uris));
 void EACLibraryMetadata(NSString *sid, void (^completion)(NSDictionary *info, BOOL unavailable));
 void EACLibraryCancel(void);
-void EACLibraryObserve(dispatch_block_t changed);
+void EACLibraryObserve(void (^changed)(NSString *uri));

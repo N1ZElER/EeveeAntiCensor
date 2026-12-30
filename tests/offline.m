@@ -8,17 +8,23 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static dispatch_block_t jobs[128];
+static dispatch_block_t jobs[256], poll;
 static unsigned head, tail;
-static void enqueue(dispatch_queue_t queue, dispatch_block_t job) {
-    assert(tail < 128);
 #if __has_feature(objc_arc)
-    jobs[tail++] = job;
+#define KEEP_BLOCK(block) (block)
 #else
-    jobs[tail++] = Block_copy(job);
+#define KEEP_BLOCK(block) Block_copy(block)
 #endif
+static void enqueue(dispatch_queue_t queue, dispatch_block_t job) {
+    assert(tail < 256);
+    jobs[tail++] = KEEP_BLOCK(job);
 }
 static void later(dispatch_time_t time, dispatch_queue_t queue, dispatch_block_t job) {
+    if (time > dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC)) {
+        assert(!poll);
+        poll = KEEP_BLOCK(job);
+        return;
+    }
     enqueue(queue, job);
 }
 static void step(void) {
@@ -26,6 +32,13 @@ static void step(void) {
     jobs[head++]();
 }
 static void drain(void) { while (head < tail) step(); }
+static void firePoll(void) {
+    assert(poll);
+    dispatch_block_t callback = poll;
+    poll = nil;
+    callback();
+    drain();
+}
 
 #define dispatch_async enqueue
 #define dispatch_after later
@@ -36,11 +49,14 @@ static void drain(void) { while (head < tail) step(); }
 static NSString *const first = @"1111111111111111111111";
 static NSString *const second = @"2222222222222222222222";
 static NSString *const third = @"3333333333333333333333";
-static unsigned reads, requests, cancelled;
+static unsigned reads, requests, cancelled, lookups;
+static NSArray *downloaded;
 static BOOL busyPlayer, metadata = YES, enough = YES;
 static EACPhase phase;
 static NSURL *dir;
 static void (^networkChanged)(BOOL);
+static void (^appActive)(BOOL);
+static void (^downloadedEvent)(NSString *);
 
 @interface TestTransfer : NSObject
 @end
@@ -52,24 +68,21 @@ BOOL EACLibrarySupported(void) { return YES; }
 BOOL EACLibraryHasMetadata(void) { return metadata; }
 void EACLibraryRead(void (^completion)(NSArray *)) {
     ++reads;
-    completion(@[@"spotify:track:1111111111111111111111", @"spotify:track:1111111111111111111111",
-                 @"spotify:track:2222222222222222222222", @"spotify:track:3333333333333333333333"]);
+    completion(downloaded);
 }
 void EACLibraryMetadata(NSString *sid, void (^completion)(NSDictionary *, BOOL)) {
     assert([sid isEqual:second] && metadata);
+    ++lookups;
     completion(@{@"title":@"Song", @"artists":@[@"Artist"]}, NO);
 }
 void EACLibraryCancel(void) {}
-void EACLibraryObserve(dispatch_block_t changed) {}
+void EACLibraryObserve(void (^changed)(NSString *)) { downloadedEvent = KEEP_BLOCK(changed); }
 BOOL EACOfflineHasSpace(NSURL *url) { return enough; }
 BOOL EACOfflineAudioFile(NSURL *url) { return YES; }
 NSURL *EACOfflineDirectory(void) { return dir; }
-void EACOfflineWatch(dispatch_queue_t queue, void (^network)(BOOL), dispatch_block_t foreground) {
-#if __has_feature(objc_arc)
-    networkChanged = network;
-#else
-    networkChanged = Block_copy(network);
-#endif
+void EACOfflineWatch(dispatch_queue_t queue, void (^network)(BOOL), void (^activity)(BOOL)) {
+    appActive = KEEP_BLOCK(activity);
+    networkChanged = KEEP_BLOCK(network);
 }
 dispatch_queue_t EACOfflineWorker(void) { return dispatch_get_main_queue(); }
 EACPhase EACOfflinePlaybackPhase(void) { return phase; }
@@ -100,6 +113,10 @@ int main(void) {
         dir = [root URLByAppendingPathComponent:@"saved" isDirectory:YES];
         NSFileManager *fm = NSFileManager.defaultManager;
         assert([fm createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:NULL]);
+        NSString *one = [@"spotify:track:" stringByAppendingString:first];
+        NSString *two = [@"spotify:track:" stringByAppendingString:second];
+        NSString *three = [@"spotify:track:" stringByAppendingString:third];
+        downloaded = @[one, one, two, three];
         EACOfflineInit(EACOfflineWorker(), root, [NSSet setWithObject:third]);
         state.automatic = NO;
         state.wifiOnly = YES;
@@ -154,7 +171,69 @@ int main(void) {
         enough = YES;
         EACOfflinePlaybackChanged(YES); drain();
         assert(EACCachedAudio(saved, @"43") && requests == 3);
+
+        // A notification is only a hint. Pixie can publish the URI before
+        // the list changes. Coalesce the burst and retry a stale snapshot.
+        state.automatic = YES;
+        downloaded = @[one, three];
+        automaticScan(YES); drain();
+        unsigned before = reads, previousLookups = lookups;
+        assert([fm removeItemAtURL:EACAudioPath(saved, @"42", NO) error:NULL]);
+        downloadedEvent(two); downloadedEvent(two); downloadedEvent(one);
+        step();
+        NSUInteger pending = schedule;
+        step(); step();
+        assert(scanPending && schedule == pending);
+        while (reads == before) step();
+        assert(requests == 3 && !EACCachedAudio(saved, @"42"));
+        downloaded = @[one, two, two, three];
+        drain();
+        assert(reads == before + 2 && requests == 4 && lookups == previousLookups + 1);
+        assert(state.total == 1 && state.saved == 1 && EACCachedAudio(saved, @"42"));
+
+        // Unchanged lists keep the visible progress and skip metadata.
+        before = reads;
+        previousLookups = lookups;
+        downloadedEvent(two); drain();
+        assert(reads == before + 1 && lookups == previousLookups && requests == 4);
+        assert(state.total == 1 && state.saved == 1);
+        // An excluded or permanently missing URI must not cause endless reads.
+        downloadedEvent(three); drain();
+        assert(reads == before + 2);
+        downloadedEvent(@"spotify:track:4444444444444444444444"); drain();
+        assert(reads == before + 5 && lookups == previousLookups && requests == 4);
+
+        // No notification (offline lyrics disabled). A foreground-only
+        // membership check sees a removal and then the track's return.
+        appActive(YES);
+        downloaded = @[one];
+        lastRead = 0;
+        firePoll();
+        assert(![knownIDs containsObject:second]);
+        downloaded = @[one, two];
+        lastRead = 0;
+        firePoll();
+        assert([knownIDs containsObject:second] && lookups == previousLookups + 1 && requests == 4);
+        before = reads;
+        appActive(NO);
+        firePoll();
+        assert(!poll && reads == before);
+
+        // A quiet reply posted before Wi-Fi loss cannot update the list.
+        downloaded = @[one];
+        downloadedEvent(one); step();
+        while (reads == before) step();
+        networkChanged(NO);
+        drain();
+        assert(!probing && !state.running && [knownIDs containsObject:second]);
+        networkChanged(YES); drain();
+        assert(![knownIDs containsObject:second]);
+        before = reads;
+        EACOfflinePerform(EACStopScan, nil); drain();
+        appActive(YES);
+        downloadedEvent(two); drain();
+        assert(!poll && !state.running && reads == before);
         assert([fm removeItemAtURL:root error:NULL]);
-        puts("List check, ID-only, Wi-Fi loss, stale callbacks, queue priority, dedup and synced saves passed");
+        puts("Library deltas, bursts, late commits, idle checks, Wi-Fi loss, queue priority and synced saves passed");
     }
 }

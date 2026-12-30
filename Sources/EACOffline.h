@@ -30,4 +30,4 @@ NSURLSessionDownloadTask *EACOfflineFetch(NSURL *url, BOOL wifiOnly,
 NSURL *EACOfflineDirectory(void);
 BOOL EACOfflineHasSpace(NSURL *dir);
 BOOL EACOfflineAudioFile(NSURL *file);
-void EACOfflineWatch(dispatch_queue_t queue, void (^network)(BOOL), dispatch_block_t foreground);
+void EACOfflineWatch(dispatch_queue_t queue, void (^network)(BOOL), void (^activity)(BOOL));

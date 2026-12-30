@@ -58,10 +58,6 @@ AntiCensor добавляет поиск, синхронизацию, подме
 
 ## Установка
 
-> **Статистика использования** в сборках с этой функцией включена по умолчанию. Она помогает оценить число активных установок за день, неделю и месяц и понять, какие версии поддерживать. Отключение в **Spotify → Eevee → AntiCensor → Конфиденциальность → Статистика использования** не влияет на музыку, Pixie и обновления каталога.
->
-> После подключения сервера при одной из проверок каталога в сутки передаются версия твика и интервал с предыдущей отметки (первая отметка, 1–29 дней или 30+). Аккаунт Spotify, ID устройства и история прослушивания в статистику не входят. При соединении Cloudflare видит IP-адрес. Без настроенного сервера статистика не отправляется. [Как устроен подсчёт и какие данные сохраняются](analytics/README.md).
-
 **Целевая версия** — Spotify 9.2.10 на iOS 16.1+ с Eevee 7.6.0. В [сборке IPA](docs/BUILD.md) используется Pixie 1.5, также доступен вариант для Spotify 9.2.2. Для готовой IPA джейлбрейк не нужен. Для DEB нужен соответствующий джейлбрейк. Конкретный установщик может требовать более новую iOS.
 
 ### Какой файл выбрать?
@@ -256,7 +252,7 @@ https://github.com/user-attachments/assets/e9d61630-6452-4ab7-8a89-24e7c1366bb0
 <details>
 <summary><b>Новые треки, Wi-Fi и управление хранилищем</b></summary>
 
-- Автосохранение проверяет список при запуске, возвращении в приложение (не чаще чем раз в 15 минут для обычной проверки) и при доступном уведомлении Eevee о завершении скачивания. Новые замены могут появиться не сразу. При необходимости запустите проверку вручную.
+- При включённом автосохранении AntiCensor сверяет список при запуске, при возвращении в Spotify и после уведомления о загрузке. Пока Spotify активен, AntiCensor дополнительно сверяет ID примерно раз в 30 секунд. Новые треки обрабатываются после появления в списке Pixie. Воспроизведение имеет приоритет.
 - Если Wi-Fi отключается во время массовой загрузки с включённым ограничением, проверка останавливается. При включённом автосохранении возвращение Wi-Fi запускает новую проверку; иначе её можно запустить вручную.
 - В меню видны количество сохранённых замен, занятое место и ход проверки: проверено, новых, ошибок. «Новых» — число сохранённых замен за текущую проверку.
 - **Удалить сохранённые замены** очищает отдельное хранилище и выключает оба режима автосохранения. Обычный кеш и скачанные в Spotify треки остаются.
@@ -391,8 +387,6 @@ AntiCensor не меняет регион аккаунта и не снимае�
 
 ## English overview
 
-**Usage statistics** are on by default in builds with this feature. Once a server is configured, one catalog check per UTC day can include the tweak version and days since the previous report (first, 1–29, or 30+). This estimates active installations and version adoption. No Spotify account, device ID or listening history is sent for statistics. Cloudflare sees connection IPs. Disable it in **Eevee → AntiCensor → Конфиденциальность → Статистика использования** without affecting playback or catalog updates.
-
 **EeveeAntiCensor — Spotify AntiCensor for iOS (iPhone).**
 
 EeveeAntiCensor is an iOS tweak based on EeveeSpotifyReincarnated that automatically and seamlessly replaces censored Spotify tracks with matching uncensored recordings from community catalogs during playback. It synchronizes the audio in real time and preserves Spotify's native playback controls. If no suitable recording is available or synchronization fails, Spotify audio continues playing.
@@ -428,5 +422,15 @@ AntiCensor ищет соответствия по Spotify ID, названию, 
 - [Компоненты и лицензии](docs/BUILD.md#компоненты).
 
 </details>
+
+## Статистика использования
+
+В сборках с этой функцией статистика включена по умолчанию. Она помогает оценить число активных установок за день, неделю и месяц и понять, какие версии поддерживать. Отключение в **Spotify → Eevee → AntiCensor → Конфиденциальность → Статистика использования** не влияет на музыку, Pixie и обновления каталога.
+
+После подключения сервера при одной из проверок каталога в сутки передаются версия твика и интервал с предыдущей отметки (первая отметка, 1–29 дней или 30+). Аккаунт Spotify, ID устройства и история прослушивания в статистику не входят. При соединении Cloudflare видит IP-адрес. Без настроенного сервера статистика не отправляется. [Как устроен подсчёт и какие данные сохраняются](analytics/README.md).
+
+**Usage statistics** are on by default in builds with this feature. Once a server is configured, one catalog check per UTC day can include the tweak version and days since the previous report (first, 1–29, or 30+). This estimates active installations and version adoption. No Spotify account, device ID or listening history is sent for statistics. Cloudflare sees connection IPs. Disable it in **Eevee → AntiCensor → Конфиденциальность → Статистика использования** without affecting playback or catalog updates.
+
+---
 
 Независимый проект, не связанный со Spotify. Пакет включает изменения Eevee. [Правила Spotify](https://www.spotify.com/legal/user-guidelines/) ограничивают модификацию приложения. Использование требует соответствующих прав на приложение и записи. IPA, музыка и сертификаты в репозитории не распространяются.

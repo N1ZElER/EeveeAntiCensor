@@ -19,8 +19,13 @@ static NSMutableSet *sources;
 static NSURLSessionDownloadTask *task;
 static NSUInteger epoch, schedule, playbackRevision;
 static unsigned consecutiveErrors, metadataErrors;
-static BOOL repeatScan, wifi, networkKnown;
-static double lastRead;
+static BOOL wifi, networkKnown, foreground, pollPending;
+static BOOL repeatScan, scanPending, probing, suspended;
+static double lastRead, lastFullRead;
+// In-memory membership only. A notification can precede Pixie's list update.
+static NSSet<NSString *> *knownIDs, *scanningIDs;
+static NSMutableSet<NSString *> *announcedIDs;
+static unsigned confirmationRetries;
 
 NSURL *EACSavedDirectory(void) { return state.available ? saved : nil; }
 // The catalog queue can use this immutable URL even during an audio clear.
@@ -34,7 +39,9 @@ void EACOfflineTrack(NSString *sid, NSURL *url) {
 }
 
 static void start(BOOL checkOnly);
+static void readLibrary(BOOL checkOnly, BOOL incremental);
 static void next(void);
+static void automaticScan(BOOL changed);
 
 static void cancelRequest(void) {
     ++epoch;
@@ -46,32 +53,80 @@ static void cancelRequest(void) {
 static void stop(NSString *reason) {
     ++schedule;
     cancelRequest();
-    repeatScan = NO;
+    repeatScan = scanPending = probing = NO;
     state.running = NO;
+    scanningIDs = nil;
+    announcedIDs = nil;
+    confirmationRetries = 0;
     ids = nil;
     sources = nil;
     message = reason;
 }
 
-static void automaticScan(BOOL changed) {
-    if (!state.automatic || !state.enabled || !catalog || !saved) return;
-    if (state.running) {
-        if (changed) repeatScan = YES;
-        return;
-    }
-    if (!changed && lastRead && NSProcessInfo.processInfo.systemUptime - lastRead < 900) return;
-    NSUInteger token = ++schedule;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), worker, ^{
-        if (token == schedule && !state.running && state.automatic) start(NO);
+static BOOL canScan(void) {
+    return state.automatic && state.enabled && state.available && state.bridge &&
+           catalog && (!state.wifiOnly || wifi) && !suspended;
+}
+
+// Pixie only emits completion notices when its own listener is active.
+// Check IDs while the app is active without toggling that shared listener.
+static void schedulePoll(void) {
+    if (pollPending || !foreground || !canScan()) return;
+    pollPending = YES;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 30 * NSEC_PER_SEC), worker, ^{
+        pollPending = NO;
+        if (!foreground || !canScan()) return;
+        if (!state.running && !probing && !scanPending && !EACPlayerDownloading()) automaticScan(NO);
+        schedulePoll();
     });
 }
 
+static void automaticScan(BOOL changed) {
+    if (!canScan()) return;
+    schedulePoll();
+    if (state.running || probing) {
+        if (changed) repeatScan = YES;
+        return;
+    }
+    // Keep the first deadline even during a continuous album download.
+    if (scanPending) return;
+    double elapsed = NSProcessInfo.processInfo.systemUptime - lastRead;
+    if (!changed && knownIDs && elapsed < 5) return;
+    double delay = changed ? MAX(.4, 2 - elapsed) : .75;
+    scanPending = YES;
+    NSUInteger token = ++schedule;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), worker, ^{
+        if (token != schedule) return;
+        scanPending = NO;
+        if (!canScan() || state.running || probing || (!changed && !foreground && !announcedIDs.count)) return;
+        readLibrary(NO, knownIDs != nil);
+    });
+}
+
+static void finish(NSString *reason) {
+    BOOL again = repeatScan;
+    NSMutableSet *pending = announcedIDs;
+    unsigned retries = confirmationRetries;
+    if (scanningIDs && state.automatic) knownIDs = scanningIDs;
+    stop(reason);
+    schedulePoll();
+    if (again) {
+        announcedIDs = pending;
+        confirmationRetries = retries;
+        automaticScan(YES);
+    }
+}
+
 void EACOfflineCatalog(EACCatalog *index) {
+    if (catalog != index) {
+        knownIDs = scanningIDs = nil;
+        lastFullRead = 0;
+    }
     catalog = index;
     // The next resolution always uses the latest catalog. Do not commit
     // results of a stale match after a catalog replacement.
     if (task) EACOfflineYield();
-    automaticScan(NO);
+    automaticScan(YES);
 }
 
 void EACOfflineMode(BOOL enabled) {
@@ -79,6 +134,7 @@ void EACOfflineMode(BOOL enabled) {
     if (!enabled) stop(@"Автоподмена выключена");
     else {
         message = nil;
+        suspended = NO;
         automaticScan(YES);
     }
 }
@@ -163,6 +219,7 @@ static void useSource(NSURL *url) {
         return;
     }
     if (!EACOfflineHasSpace(saved)) {
+        suspended = YES;
         stop(@"Недостаточно места. Оставляем свободными 512 МБ");
         return;
     }
@@ -181,6 +238,7 @@ static void useSource(NSURL *url) {
         } else {
             ++state.failed;
             if (++consecutiveErrors >= 3) {
+                suspended = YES;
                 stop(problem ?: @"Не удалось сохранить аудио");
                 return;
             }
@@ -192,9 +250,7 @@ static void useSource(NSURL *url) {
 static void next(void) {
     if (!state.running) return;
     if (state.checked >= state.total) {
-        BOOL again = repeatScan;
-        stop(state.total ? @"Проверка завершена" : @"Скачанных треков для проверки нет");
-        if (again) automaticScan(YES);
+        finish(state.total ? @"Проверка завершена" : @"Скачанных треков для проверки нет");
         return;
     }
     NSString *sid = [ids objectAtIndex:state.checked];
@@ -222,30 +278,77 @@ static void start(BOOL checkOnly) {
     if (state.running || !state.available || !state.bridge || (!state.enabled && !checkOnly)) return;
     if (!checkOnly && !catalog) { message = @"Дождитесь загрузки каталога"; return; }
     if (!checkOnly && state.wifiOnly && !wifi) { message = @"Для загрузки нужен Wi-Fi"; return; }
-    ++schedule;
+    if (!checkOnly) suspended = NO;
+    readLibrary(checkOnly, NO);
+}
+
+static void beginProgress(void) {
     state.running = YES;
     state.total = state.checked = state.saved = state.failed = 0;
     metadataErrors = consecutiveErrors = 0;
     state.idOnly = !EACLibraryHasMetadata();
-    message = @"Чтение списка загрузок…";
+}
+
+static void readLibrary(BOOL checkOnly, BOOL incremental) {
+    ++schedule;
+    if (checkOnly && (scanPending || probing)) repeatScan = YES;
+    scanPending = NO;
+    probing = incremental;
+    if (!incremental) {
+        beginProgress();
+        message = @"Чтение списка загрузок…";
+    }
     NSUInteger token = ++epoch;
     NSSet *skip = checkOnly ? nil : [excluded copy];
+    NSSet *previous = incremental ? knownIDs : nil;
     dispatch_async(dispatch_get_main_queue(), ^{
         EACLibraryRead(^(NSArray *uris) {
-            // Validate and deduplicate large libraries off both the main
-            // thread and the player. next() rechecks live exclusions.
+            // Validate, deduplicate and compare on the utility queue. The
+            // actual scan still checks live exclusions and playback priority.
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
                 NSArray *snapshot = EACDownloadedIDs(uris, skip);
+                NSSet *membership = snapshot && !checkOnly ? [NSSet setWithArray:snapshot] : nil;
+                NSMutableArray *added = nil;
+                if (previous && snapshot) {
+                    added = [NSMutableArray array];
+                    for (NSString *sid in snapshot)
+                        if (![previous containsObject:sid]) [added addObject:sid];
+                }
                 dispatch_async(worker, ^{
                     if (token != epoch) return;
+                    probing = NO;
+                    BOOL recovered = !state.library && snapshot != nil;
                     state.library = snapshot != nil;
-                    if (!snapshot) { stop(@"Нет доступа к списку Pixie. Можно повторить позже"); return; }
                     if (checkOnly) {
-                        stop([NSString stringWithFormat:@"Pixie · скачанных треков %lu", (unsigned long)snapshot.count]);
+                        finish(snapshot ? [NSString stringWithFormat:@"Pixie · скачанных треков %lu",
+                                           (unsigned long)snapshot.count] : @"Нет доступа к списку Pixie. Можно повторить позже");
                         return;
                     }
-                    ids = snapshot;
                     lastRead = NSProcessInfo.processInfo.systemUptime;
+                    // A hint cannot authorize a save. Only process IDs that
+                    // Pixie actually returned, and allow for a late commit.
+                    if (membership) [announcedIDs minusSet:membership];
+                    [announcedIDs minusSet:excluded];
+                    if (announcedIDs.count && confirmationRetries) {
+                        --confirmationRetries;
+                        repeatScan = YES;
+                    } else {
+                        announcedIDs = nil;
+                        confirmationRetries = 0;
+                    }
+                    if (!snapshot) {
+                        finish(@"Нет доступа к списку Pixie. Можно повторить позже");
+                        return;
+                    }
+                    if (!previous) lastFullRead = lastRead;
+                    scanningIDs = membership;
+                    if (previous && !added.count) {
+                        // A quiet check must not reset the last scan counters.
+                        finish(recovered ? @"Список Pixie доступен" : message);
+                        return;
+                    }
+                    if (previous) beginProgress();
+                    ids = added ?: snapshot;
                     state.total = (unsigned)ids.count;
                     sources = [NSMutableSet set];
                     message = @"Проверка скачанных треков";
@@ -274,11 +377,30 @@ void EACOfflineInit(dispatch_queue_t queue, NSURL *folder, NSSet *exclusions) {
         networkKnown = YES;
         wifi = connected;
         if (!state.wifiOnly) return;
-        if (!wifi && state.running) stop(@"Wi-Fi отключён. Сохранённые файлы остались на устройстве");
+        if (!wifi && (state.running || probing || scanPending))
+            stop(@"Wi-Fi отключён. Сохранённые файлы остались на устройстве");
         if (wifi) automaticScan(YES);
-    }, ^{ automaticScan(NO); });
+    }, ^(BOOL active) {
+        foreground = active;
+        if (!active) return;
+        // Full rechecks can be expensive in large libraries. The idle
+        // timer only compares membership, even in a long foreground session.
+        if (knownIDs && NSProcessInfo.processInfo.systemUptime - lastFullRead >= 900) knownIDs = nil;
+        automaticScan(NO);
+    });
     dispatch_async(dispatch_get_main_queue(), ^{
-        EACLibraryObserve(^{ dispatch_async(worker, ^{ automaticScan(YES); }); });
+        EACLibraryObserve(^(NSString *uri) {
+            dispatch_async(worker, ^{
+                if (!canScan()) return;
+                NSString *sid = EACTrackID(uri);
+                if (sid && ![excluded containsObject:sid]) {
+                    if (!announcedIDs) announcedIDs = [NSMutableSet set];
+                    if (announcedIDs.count < 256) [announcedIDs addObject:sid];
+                    confirmationRetries = 2;
+                }
+                automaticScan(YES);
+            });
+        });
     });
 }
 
@@ -312,7 +434,10 @@ void EACOfflinePerform(EACOfflineAction action, NSString *sid) {
         switch (action) {
             case EACCheckLibrary: start(YES); break;
             case EACScanDownloads: start(NO); break;
-            case EACStopScan: stop(@"Остановлено"); break;
+            case EACStopScan:
+                suspended = YES;
+                stop(@"Остановлено");
+                break;
             case EACSaveCurrent:
                 if (state.running || !state.enabled || ![current isEqual:sid] || !currentKey) return;
                 message = saveFile(EACCachedAudio(cache, currentKey), currentKey)
@@ -326,6 +451,7 @@ void EACOfflinePerform(EACOfflineAction action, NSString *sid) {
                 break;
             case EACClearSaved:
                 stop(nil);
+                knownIDs = nil;
                 ++playbackRevision;
                 state.keepPlayed = NO;
                 [defaults setBool:NO forKey:playedKey];
@@ -348,6 +474,8 @@ void EACOfflinePerform(EACOfflineAction action, NSString *sid) {
             case EACAutoOn:
             case EACAutoOff:
                 state.automatic = action == EACAutoOn;
+                suspended = NO;
+                knownIDs = nil;
                 [defaults setBool:state.automatic forKey:autoKey];
                 if (state.automatic) automaticScan(YES);
                 else stop(@"Автосохранение выключено");
@@ -356,7 +484,7 @@ void EACOfflinePerform(EACOfflineAction action, NSString *sid) {
             case EACAnyNetwork:
                 state.wifiOnly = action == EACWiFiOnly;
                 [defaults setBool:!state.wifiOnly forKey:cellularKey];
-                if (state.running) stop(@"Сеть изменена. Повторите загрузку");
+                if (state.running || probing || scanPending) stop(@"Сеть изменена. Повторите загрузку");
                 automaticScan(YES);
                 break;
         }

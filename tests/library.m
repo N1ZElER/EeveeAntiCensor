@@ -25,6 +25,18 @@ void EeveePixieFetchLyricsMetadata(NSString *uri, void (^completion)(NSDictionar
 int main(void) {
     @autoreleasepool {
         assert(EACLibrarySupported());
+        __block unsigned notices = 0;
+        NSString *uri = [@"spotify:track:" stringByAppendingString:track];
+        EACLibraryObserve(^(NSString *hint) {
+            if (!notices) assert([hint isEqual:uri]);
+            else assert(!hint);
+            ++notices;
+        });
+        for (id hint in @[uri, @23, @"short"]) {
+            [NSNotificationCenter.defaultCenter postNotificationName:@"EeveeOfflineAudioTrackDownloaded"
+                object:nil userInfo:@{@"uri":hint}];
+        }
+        assert(notices == 3 && !reads);
         EACLibraryRead(^(NSArray *absent) {
             assert(!absent && !reads);
             loaded = YES;

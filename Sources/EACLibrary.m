@@ -37,10 +37,14 @@ void EACLibraryCancel(void) {
     if (cancel) cancel();
 }
 
-void EACLibraryObserve(dispatch_block_t changed) {
+void EACLibraryObserve(void (^changed)(NSString *uri)) {
 #if EAC_LIBRARY_BRIDGE
+    // Only copy the hint here. The coordinator serializes it on its worker.
     [NSNotificationCenter.defaultCenter addObserverForName:@"EeveeOfflineAudioTrackDownloaded"
-        object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) { changed(); }];
+        object:nil queue:nil usingBlock:^(NSNotification *note) {
+            id uri = [note.userInfo objectForKey:@"uri"];
+            changed([uri isKindOfClass:NSString.class] && [uri length] == 36 ? [uri copy] : nil);
+        }];
 #endif
 }
 
