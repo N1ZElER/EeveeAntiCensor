@@ -18,6 +18,12 @@ struct UpdateTests {
               case .unavailable = test(published, 500), case .limited = test("", 429)
         else { fatalError("Unexpected update result") }
         precondition(newer.url?.absoluteString == EACRelease.repository + "/releases/tag/1.0.0-beta.10")
+        let stable = Data(#"[{"tag_name":"v1.0.0-beta.17","draft":false},{"tag_name":"v1.0.0","draft":false}]"#.utf8)
+        guard case let .available(release) = EACRelease.compare(stable, status: 200, installed: "1.0.0-beta.17"),
+              release.version == "1.0.0",
+              case .current = EACRelease.compare(stable, status: 200, installed: "1.0.0"),
+              case .current = EACRelease.compare(Data(published.utf8), status: 200, installed: "1.0.0")
+        else { fatalError("Unexpected stable release or beta downgrade") }
         precondition(EACRelease("v1.0.0")! > EACRelease("1.0.0-rc.3")!)
         precondition(EACRelease("v1.0.0") == EACRelease("1.0.0"))
         precondition(EACRelease("1.0.1-beta.1")! > EACRelease("1.0.0")!)

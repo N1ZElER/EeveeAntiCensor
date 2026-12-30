@@ -1,5 +1,5 @@
-
 name: Build DEB (Rootless + RootHide)
+run-name: Build DEB · Rootless + RootHide
 
 on:
   workflow_dispatch:
@@ -61,10 +61,20 @@ jobs:
         env:
           SCHEME: ${{ matrix.scheme }}
         run: |
+          set -euo pipefail
           bash scripts/macos_package.sh \
             "$RUNNER_TEMP/eac-build" "$SCHEME"
 
           echo "EAC_VERSION=$(cat VERSION)" >> "$GITHUB_ENV"
+          cd "$RUNNER_TEMP/eac-build/verified"
+          shasum -a 256 -c ./*.deb.sha256
+          {
+            printf '### EeveeAntiCensor · %s\n\n' "$SCHEME"
+            echo '~~~'
+            dpkg-deb -f ./*.deb Package Version Architecture Depends Conflicts
+            cat ./*.deb.sha256
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload verified package
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

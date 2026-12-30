@@ -1,0 +1,192 @@
+"""Offline regression checks for the manual release jobs. No app or media required."""
+import contextlib
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import plistlib
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+from zipfile import ZipFile, ZipInfo
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+import prepare_eevee as stage
+import verify_ipa as ipa
+import verify_package as deb
+
+
+class PackagingTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+
+    def configure(self, native):
+        make = self.root / "Makefile"
+        make.write_text("""REPO_SLUG ?= upstream
+BRANCH_NAME ?= main
+EeveeSpotify_FILES = $(shell find Sources/EeveeSpotify -name '*.swift') $(shell find Sources/EeveeSpotifyC -name '*.m')
+EeveeSpotify_SWIFTFLAGS = -Osize
+EeveeSpotify_CFLAGS = -Os
+EeveeSpotify_FRAMEWORKS = AudioToolbox
+""")
+        (self.root / "control").write_text(f"""Package: com.eevee.spotify
+Name: EeveeSpotify
+Version: {stage.EEVEE_VERSION}
+Architecture: iphoneos-arm
+Description: A tweak to get Spotify Premium for free, just like Spotilife
+Maintainer: jaydenjcpy
+Depends: ${{ORION}}, firmware (>= 16.1)
+
+""")
+        stage.configure_build(self.root, native)
+        return make.read_text().splitlines()
+
+    def test_build_flags_are_separate_and_unique(self):
+        for native in (True, False):
+            with self.subTest(native=native):
+                lines = self.configure(native)
+                self.assertEqual([x for x in lines if x.startswith("EeveeSpotify_FRAMEWORKS")],
+                                 ["EeveeSpotify_FRAMEWORKS = AudioToolbox AVFoundation MediaPlayer CoreMedia Network"])
+                self.assertEqual([x for x in lines if x.startswith("EeveeSpotify_LDFLAGS")],
+                                 [] if native else ["EeveeSpotify_LDFLAGS += -Xlinker -rpath -Xlinker @executable_path/Frameworks"])
+                self.assertEqual(sum("EACBridge" in x for x in lines), 2)
+
+    @unittest.skipUnless(shutil.which("dpkg-deb"), "requires dpkg-deb")
+    def test_deb_metadata(self):
+        self.configure(True)
+        control = (self.root / "control").read_text().replace("${ORION}", "dev.theos.orion")
+        self.assertNotIn("\n\n", control)
+        metadata = self.root / "package/DEBIAN"
+        metadata.mkdir(parents=True)
+        metadata.chmod(0o755)
+        for mode, arch in (("rootless", "iphoneos-arm64"), ("roothide", "iphoneos-arm64e")):
+            with self.subTest(arch=arch):
+                (metadata / "control").write_text(control.replace("iphoneos-arm", arch))
+                package = self.root / f"{arch}.deb"
+                subprocess.run(["dpkg-deb", "--root-owner-group", "--build", metadata.parent, package],
+                               check=True, stdout=subprocess.DEVNULL)
+                self.assertEqual(deb.field(package, "Version"), stage.version().replace("-", "~"))
+                self.assertEqual(deb.field(package, "Package"), "com.roylax1337.eeveeanticensor")
+                self.assertEqual(deb.field(package, "Conflicts"), "com.eevee.spotify")
+                self.assertEqual(deb.field(package, "Architecture"), arch)
+                # Only metadata is present, so skip the actual Xcode binary inspection.
+                output = self.root / mode
+                with patch.object(deb, "verify_tree") as verify_tree:
+                    deb.main(package, output, mode)
+                    verify_tree.assert_called_once()
+                copied, = output.glob("*.deb")
+                self.assertIn(arch, copied.name)
+                checksum = hashlib.sha256(package.read_bytes()).hexdigest()
+                self.assertEqual(copied.with_suffix(".deb.sha256").read_text(),
+                                 f"{checksum}  {copied.name}\n")
+                with self.assertRaisesRegex(SystemExit, "Unexpected architecture"):
+                    deb.main(package, self.root / "wrong", "rootless" if mode == "roothide" else "roothide")
+
+    def fixture(self, mode="clean", build="920202587"):
+        # The input is an inert header with no instructions or audio.
+        path = self.root / f"{mode}.ipa"
+        files = {}
+        commands = [struct.pack("<II", 0x1B, 24) + bytes.fromhex(ipa.UUID)]
+        if mode != "clean":
+            files["EeveeSpotify.dylib"] = (b"EACDecodedTrack EACCatalog EACOverlay EACUsageDisabled "
+                                           b"EACOfflineAutomatic EeveePixieUpdateArtistDownloads")
+            files["SpotifyAudioProbe.dylib"] = b"fixture"
+            if mode == "Patched":
+                files["zxPluginsInject.dylib"] = b"fixture"
+            for name in files:
+                label = ("@rpath/" + name).encode() + b"\0"
+                label += b"\0" * (-len(label) % 8)
+                commands.append(struct.pack("<6I", 12, 24 + len(label), 24, 0, 0, 0) + label)
+            for name in ("EeveeSwiftProtobuf", "Orion", "CydiaSubstrate"):
+                files[f"{name}.framework/{name}"] = b"fixture"
+        table = b"".join(commands)
+        header = struct.pack("<8I", 0xFEEDFACF, 0x100000C, 0, 2, len(commands), len(table), 0, 0)
+        with ZipFile(path, "w") as archive:
+            archive.writestr(ipa.APP + "Info.plist", plistlib.dumps({
+                "CFBundleShortVersionString": "9.2.2", "CFBundleVersion": build,
+                "CFBundleIdentifier": "com.spotify.client",
+            }))
+            archive.writestr(ipa.APP + "Spotify", header + table)
+            for entry, content in files.items():
+                archive.writestr(ipa.FRAMEWORKS + entry, content)
+        return path
+
+    def test_input_and_output_are_not_interchangeable(self):
+        for mode in ("clean", "Patched", "NoPatch"):
+            path = self.fixture(mode)
+            ipa.verify(path, mode)
+            for wrong in {"clean", "Patched", "NoPatch"} - {mode}:
+                with self.subTest(mode=mode, wrong=wrong), self.assertRaises(SystemExit):
+                    ipa.verify(path, wrong)
+        with self.assertRaisesRegex(SystemExit, "Wrong Spotify build"):
+            ipa.verify(self.fixture(build="1"), "clean")
+
+    def test_invalid_archive(self):
+        symlink = ZipInfo(ipa.APP + "alias")
+        symlink.external_attr = 0o120777 << 16
+        for unsafe in ("../outside", ipa.APP + "./Spotify", symlink):
+            path = self.fixture()
+            with ZipFile(path, "a") as archive:
+                archive.writestr(unsafe, b"fixture")
+            with self.assertRaisesRegex(SystemExit, "Unsafe ZIP path"):
+                ipa.verify(path, "clean")
+        path = self.fixture("Patched")
+        with ZipFile(path, "a") as archive:
+            archive.writestr(ipa.APP + "SpotifyAudioProbe.dylib", b"duplicate")
+        with self.assertRaisesRegex(SystemExit, "duplicate file"):
+            ipa.verify(path, "Patched")
+
+    def test_report_and_relink_sources_match_the_output(self):
+        path = self.fixture("Patched")
+        report = {"source_commit": stage.REV, "pixie_version": "1.4", "spotify_version": "9.2.2",
+                  "spotify_uuid": ipa.UUID, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+        manifest = path.with_suffix(".build.json")
+        manifest.write_text(json.dumps(report))
+        with self.assertRaisesRegex(SystemExit, "Missing Pixie relink source"):
+            ipa.verify_report(path)
+        for member in ("README.md", "NativeDownloads/targets/spotify-9.2.2.json",
+                       "NativeDownloads/tools/build_eevee_9192.py", "NativeDownloads/vendor/M4A-NOTICES.md"):
+            target = path.with_suffix(".relink-sources") / member
+            target.parent.mkdir(exist_ok=True, parents=True)
+            target.write_bytes(b"fixture")
+        ipa.verify_report(path)
+        for field in ("sha256", "source_commit", "pixie_version", "spotify_uuid"):
+            manifest.write_text(json.dumps({**report, field: "wrong"}))
+            with self.subTest(field=field), self.assertRaises(SystemExit):
+                ipa.verify_report(path)
+
+    def test_input_validation_without_network_or_logging_the_url(self):
+        fixture = self.fixture()
+        stub = self.root / "curl"
+        stub.write_text("""#!/bin/sh
+while [ "$#" -gt 1 ]; do
+    if [ "$1" = --output ]; then exec cp "$FIXTURE" "$2"; fi
+    shift
+done
+exit 1
+""")
+        stub.chmod(0o755)
+        url = "https://example.invalid/fixture?key=private-value"
+        digest = hashlib.sha256(fixture.read_bytes()).hexdigest().upper()
+        for link, sha, ok in [(url, digest, True), (url, "", True), ("", "", False),
+                              (url.replace("https:", "http:"), "", False), (url + "\n", "", False),
+                              (url, "bad", False), (url, "0" * 64, False)]:
+            env = dict(os.environ, PATH=str(self.root) + os.pathsep + os.environ["PATH"],
+                       IPA_URL=link, IPA_SHA256=sha, FIXTURE=str(fixture))
+            result = subprocess.run(["bash", SCRIPTS / "fetch_ipa.sh", self.root / "download.ipa"],
+                                    env=env, capture_output=True, text=True, timeout=15)
+            self.assertNotIn("private-value", result.stderr + result.stdout)
+            self.assertEqual(result.returncode == 0, ok, result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

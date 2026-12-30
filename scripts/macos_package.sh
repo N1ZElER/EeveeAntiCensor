@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Writes a fresh work tree and verified packages under OUT.
 set -euo pipefail
+umask 022
 out=${1:?Usage: bash scripts/macos_package.sh NEW_OUTPUT_DIR}
 mode=${2:-feather}
 
@@ -29,13 +30,14 @@ for tool in xcrun python3 git curl gmake dpkg-deb ldid; do
     command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
 done
 xcrun --sdk iphoneos --show-sdk-path
-xcrun --sdk iphoneos metal -v >/dev/null 2>&1 || {
+xcrun --sdk iphoneos metal --version >/dev/null 2>&1 || {
     echo 'Xcode Metal toolchain unavailable' >&2
     exit 1
 }
 mkdir "$out"
 out=$(cd "$out" && pwd)
-# Gate packaging on the same sync and player regressions as local testing.
+# Tests use local fixtures exclusively, including the offline-library adapter.
+cd "$project"
 host_cc=(xcrun --sdk macosx clang -std=c11 -O2 -Wall -Wextra -Werror -I "$project/Sources")
 "${host_cc[@]}" "$project/Sources/EACSync.c" "$project/tests/sync.c" -lm -o "$out/check-sync"
 "$out/check-sync"
@@ -47,6 +49,17 @@ xcrun --sdk macosx clang -O2 -fobjc-arc -framework Foundation -I "$project/Sourc
 xcrun --sdk macosx clang -O2 -fobjc-arc -framework Foundation -I "$project/Sources" \
     "$project/Sources/EACStorage.m" "$project/tests/storage.m" -o "$out/check-storage"
 "$out/check-storage"
+xcrun --sdk macosx clang -O2 -fobjc-arc -framework Foundation -I Sources \
+    Sources/EACCatalog.m tests/catalog.m -o "$out/check-catalog"
+"$out/check-catalog"
+xcrun --sdk macosx clang -O2 -fobjc-arc -fblocks -framework Foundation -I Sources \
+    Sources/EACSources.m Sources/EACCatalogFeed.m tests/sources.m -o "$out/check-sources"
+"$out/check-sources"
+xcrun --sdk macosx clang -O2 -fobjc-arc -framework Foundation -I Sources \
+    Sources/EACSources.m Sources/EACUsage.m tests/usage.m -o "$out/check-usage"
+"$out/check-usage"
+xcrun --sdk macosx swiftc Sources/EACUpdates.swift tests/updates.swift -o "$out/check-updates"
+"$out/check-updates"
 xcrun --sdk macosx clang -O2 -fobjc-arc -fblocks -framework Foundation -DEAC_LIBRARY_BRIDGE=1 \
     -I "$project/Sources" -I "$project/tests/provider" "$project/Sources/EACLibrary.m" \
     "$project/tests/library.m" -o "$out/check-library"
@@ -56,6 +69,7 @@ xcrun --sdk macosx clang -O2 -fobjc-arc -fblocks -framework Foundation -I "$proj
     "$project/tests/offline.m" -o "$out/check-offline"
 "$out/check-offline"
 python3 "$project/tests/upstream.py"
+python3 -m unittest discover -s tests -p 'test_*.py'
 
 export THEOS="$out/theos"
 export THEOS_PACKAGE_SCHEME="$scheme"
@@ -67,19 +81,26 @@ curl -fsSL --retry 2 \
     "https://codeload.github.com/SideloadLabs/EeveeSpotifyReincarnated/tar.gz/$revision" \
     -o "$out/source.tar.gz"
 
-prepare_args=()
-
+# macOS still ships Bash 3.2, where expanding an empty array under
+# nounset can fail. Every build has an archive and an output path.
+prepare_args=("$out/source.tar.gz" --output "$out/staged")
 if [[ "$mode" != feather ]]; then
     prepare_args+=(--native)
 fi
-
-python3 "$project/scripts/prepare_eevee.py" \
-    "$out/source.tar.gz" \
-    --output "$out/staged" \
-    "${prepare_args[@]}"
+python3 "$project/scripts/prepare_eevee.py" "${prepare_args[@]}"
+if [[ "${EAC_REQUIRE_PIXIE:-0}" == 1 ]]; then
+    header="$out/staged/Sources/EeveeSpotifyC/EAC/EACCapabilities.h"
+    for api in EAC_LIBRARY_BRIDGE EAC_LIBRARY_METADATA; do
+        grep -qx "#define $api 1" "$header" || {
+            echo "Required Eevee API missing for Pixie: $api" >&2
+            exit 1
+        }
+    done
+fi
 
 bash "$project/scripts/check_ios_sources.sh" "$out/staged"
 bash "$project/scripts/check_observer.sh" "$out/staged"
+python3 "$project/tests/render.py" "$out/staged"
 
 git init -q "$THEOS"
 

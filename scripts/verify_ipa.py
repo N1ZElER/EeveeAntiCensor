@@ -1,11 +1,17 @@
 
 """Validate Spotify 9.2.2 IPA input and final EAC packages."""
 
+import argparse
+import hashlib
+import json
 import plistlib
+import stat
 import struct
-import sys
 from collections import Counter
-from zipfile import ZipFile
+from pathlib import Path, PurePosixPath
+from zipfile import BadZipFile, ZipFile
+
+from prepare_eevee import REV
 
 APP = "Payload/Spotify.app/"
 FRAMEWORKS = APP + "Frameworks/"
@@ -24,7 +30,7 @@ def require(condition, message):
 
 def macho(data):
     require(
-        data[:4] == b"\xcf\xfa\xed\xfe",
+        len(data) >= 32 and data[:4] == b"\xcf\xfa\xed\xfe",
         "Expected thin 64-bit Mach-O",
     )
 
@@ -51,9 +57,11 @@ def macho(data):
         )
 
         if cmd in DYLIB_COMMANDS:
+            require(size >= 24, "Truncated library command")
             name_offset = struct.unpack_from(
                 "<I", data, offset + 8
             )[0]
+            require(24 <= name_offset < size, "Invalid library path offset")
 
             name = data[
                 offset + name_offset:offset + size
@@ -62,9 +70,11 @@ def macho(data):
             links.append(name)
 
         elif cmd == 0x1B:
+            require(size == 24 and uuid is None, "Invalid or duplicate UUID")
             uuid = data[offset + 8:offset + 24].hex()
 
         elif cmd in (0x21, 0x2C):
+            require(size >= 20, "Truncated encryption information")
             encrypted = encrypted or bool(
                 struct.unpack_from("<I", data, offset + 16)[0]
             )
@@ -83,23 +93,33 @@ def verify(path, mode):
     )
 
     with ZipFile(path) as ipa:
-        require(ipa.testzip() is None, "Corrupted IPA")
-
         names = Counter(ipa.namelist())
+        require(names[APP + "Info.plist"] == 1 and names[APP + "Spotify"] == 1,
+                "Missing or duplicate Spotify executable or Info.plist")
+        for item in ipa.infolist():
+            name = item.filename
+            entry = PurePosixPath(name)
+            require(not entry.is_absolute() and ".." not in entry.parts and "\\" not in name
+                    and str(entry) == name.rstrip("/") and not stat.S_ISLNK(item.external_attr >> 16),
+                    "Unsafe ZIP path")
+            if not name.endswith("/"):
+                require(names[name] == 1, "Duplicate file in IPA")
+        require(ipa.testzip() is None, "Corrupted IPA")
         info = plistlib.loads(ipa.read(APP + "Info.plist"))
+        require(isinstance(info, dict), "Invalid Spotify Info.plist")
 
         require(
-            info["CFBundleShortVersionString"] == "9.2.2",
+            info.get("CFBundleShortVersionString") == "9.2.2",
             "Expected Spotify 9.2.2",
         )
 
         require(
-            str(info["CFBundleVersion"]) == "920202587",
+            str(info.get("CFBundleVersion")) == "920202587",
             "Wrong Spotify build",
         )
 
         require(
-            info["CFBundleIdentifier"] == "com.spotify.client",
+            info.get("CFBundleIdentifier") == "com.spotify.client",
             "Unexpected bundle identifier",
         )
 
@@ -135,7 +155,8 @@ def verify(path, mode):
                     f"Missing or duplicate link: {name}",
                 )
                 require(
-                    names[FRAMEWORKS + name] == 1,
+                    names[FRAMEWORKS + name] == 1 and ipa.getinfo(FRAMEWORKS + name).file_size > 0
+                    and sum(n.rsplit("/", 1)[-1] == name for n in names) == 1,
                     f"Missing or duplicate file: {name}",
                 )
 
@@ -147,18 +168,13 @@ def verify(path, mode):
             )
 
             require(
-                names[FRAMEWORKS + zxp] == expected,
+                names[FRAMEWORKS + zxp] == expected and
+                sum(n.rsplit("/", 1)[-1] == zxp for n in names) == expected,
                 "Unexpected ZXP file",
             )
 
-            if mode == "NoPatch":
-                require(
-                    not any(
-                        n.rsplit("/", 1)[-1] == zxp
-                        for n in names
-                    ),
-                    "ZXP present in NoPatch",
-                )
+            if expected:
+                require(ipa.getinfo(FRAMEWORKS + zxp).file_size > 0, "Empty ZXP file")
 
             for relative in (
                 "EeveeSwiftProtobuf.framework/EeveeSwiftProtobuf",
@@ -166,7 +182,7 @@ def verify(path, mode):
                 "CydiaSubstrate.framework/CydiaSubstrate",
             ):
                 require(
-                    names[FRAMEWORKS + relative] == 1,
+                    names[FRAMEWORKS + relative] == 1 and ipa.getinfo(FRAMEWORKS + relative).file_size > 0,
                     f"Missing framework: {relative}",
                 )
 
@@ -176,6 +192,8 @@ def verify(path, mode):
                 b"EACDecodedTrack",
                 b"EACCatalog",
                 b"EACOverlay",
+                b"EACUsageDisabled",
+                b"EACOfflineAutomatic",
                 b"EeveePixieUpdateArtistDownloads",
             ):
                 require(
@@ -194,5 +212,35 @@ def verify(path, mode):
     print(f"PASS: {mode}: {path}")
 
 
+def verify_report(path):
+    """Match the pinned upstream report to this exact IPA, not its sibling."""
+    path = Path(path)
+    report_file = path.with_suffix(".build.json")
+    require(report_file.is_file(), "Missing Pixie build report")
+    report = json.loads(report_file.read_bytes())
+    require(isinstance(report, dict) and report.get("source_commit") == REV and report.get("pixie_version") == "1.4"
+            and report.get("spotify_version") == "9.2.2" and report.get("spotify_uuid") == UUID,
+            "Pixie report does not match the pinned target")
+    with path.open("rb") as f:
+        require(report.get("sha256") == hashlib.file_digest(f, "sha256").hexdigest(),
+                "Pixie report belongs to a different IPA")
+    sources = path.with_suffix(".relink-sources")
+    for member in ("README.md", "NativeDownloads/targets/spotify-9.2.2.json",
+                   "NativeDownloads/tools/build_eevee_9192.py", "NativeDownloads/vendor/M4A-NOTICES.md"):
+        file = sources / member
+        require(file.is_file() and file.stat().st_size, f"Missing Pixie relink source: {member}")
+    print(f"PASS: Pixie report and relink sources: {path.name}")
+
+
 if __name__ == "__main__":
-    verify(sys.argv[1], sys.argv[2])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("ipa", type=Path)
+    parser.add_argument("mode", choices=("clean", "Patched", "NoPatch"))
+    parser.add_argument("--check-report", action="store_true")
+    args = parser.parse_args()
+    try:
+        verify(args.ipa, args.mode)
+        if args.check_report:
+            verify_report(args.ipa)
+    except (OSError, ValueError, RuntimeError, BadZipFile, plistlib.InvalidFileException) as exc:
+        parser.error(f"Cannot read IPA or report ({type(exc).__name__})")

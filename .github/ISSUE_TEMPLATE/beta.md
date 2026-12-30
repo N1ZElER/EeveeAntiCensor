@@ -1,7 +1,7 @@
 ---
-name: Ошибка в бета-версии
+name: Ошибка в EeveeAntiCensor
 about: Проблема со звуком, метками, настройками или запуском
-title: "[Бета] "
+title: "[Ошибка] "
 ---
 
 **Что произошло и чего ты ожидал?**
@@ -10,7 +10,7 @@ title: "[Бета] "
 
 - Номер сборки AntiCensor из настроек Eevee
 - Модель iPhone и версия iOS
-- Версии Spotify и Feather
+- Версия Spotify, вариант сборки (Patched, NoPatch, Rootless или RootHide) и способ установки
 - Динамик, Bluetooth, AirPods или CarPlay
 - Статус в плеере и режим подмены
 - Экран открыт или заблокирован

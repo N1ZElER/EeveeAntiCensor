@@ -44,7 +44,7 @@ AntiCensor добавляет поиск, синхронизацию, подме
 
 ## Возможности
 
-Функции beta.17 и предыдущих версий. В beta.17 добавлены офлайн-замены. Актуальные IPA доступны в [Telegram](https://t.me/EeveeAntiCensor) и на [4PDA](https://4pda.to/forum/index.php?showtopic=697113&view=findpost&p=146580948).
+В исходниках [1.0.0](VERSION) есть офлайн-замены и резервные копии каталогов. Опубликованные сборки доступны в [Telegram](https://t.me/EeveeAntiCensor) и на [4PDA](https://4pda.to/forum/index.php?showtopic=697113&view=findpost&p=146580948).
 
 <table>
 <tr><td width="50%" valign="top"><b>🎵 Бесшовная автоподмена</b><p>Автоматический поиск и подмена цензурированных треков на оригинальные версии.</p></td><td width="50%" valign="top"><b>🔄 Синхронизация</b><p>Продолжение песни с того же момента, в том числе после перемотки.</p></td></tr>

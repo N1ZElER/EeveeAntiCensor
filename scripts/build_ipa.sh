@@ -25,7 +25,7 @@ mkdir "$EXTRACT" "$OUTPUT"
 python3 "$PROJECT/scripts/verify_ipa.py" "$IPA" clean
 
 # Build EAC using all existing regression tests.
-bash "$PROJECT/scripts/macos_package.sh" "$BUILD"
+EAC_REQUIRE_PIXIE=1 bash "$PROJECT/scripts/macos_package.sh" "$BUILD"
 
 DEB="$BUILD/verified/EeveeAntiCensor-${VERSION}.deb"
 dpkg-deb -x "$DEB" "$EXTRACT"
@@ -93,7 +93,7 @@ add_pixie() {
         --output "$target"
 
     python3 "$PROJECT/scripts/verify_ipa.py" \
-        "$target" "$variant"
+        "$target" "$variant" --check-report
 }
 
 add_pixie NoPatch "$BASE_NO"
@@ -102,6 +102,7 @@ add_pixie Patched "$BASE_PATCHED"
 cd "$OUTPUT"
 
 shasum -a 256 ./*.ipa > SHA256SUMS.txt
+shasum -a 256 -c SHA256SUMS.txt
 
 ls -lh ./*.ipa
 echo "Both IPA packages passed verification."

@@ -58,6 +58,37 @@ def library_supported(c, signatures=LIBRARY_API):
     return True
 
 
+def configure_build(root, native):
+    mk = root / "Makefile"
+    for pattern in ("find Sources/EeveeSpotifyC -name '*.m'", "find Sources/EeveeSpotify -name '*.swift'"):
+        if pattern not in mk.read_text():
+            raise ValueError(f"Check source discovery in Makefile: {pattern}")
+    replace(mk, "REPO_SLUG ?=", "REPO_SLUG := SideloadLabs/EeveeSpotifyReincarnated\nREPO_SLUG ?=")
+    replace(mk, "BRANCH_NAME ?=", f"BRANCH_NAME := {REV}\nBRANCH_NAME ?=")
+    for flags in ("SWIFTFLAGS", "CFLAGS"):
+        marker = f"EeveeSpotify_{flags} = "
+        replace(mk, marker, marker + "-ISources/EeveeSpotifyC/EACBridge ")
+
+    # Keep frameworks on their own Makefile line. Only IPA builds load
+    # dependencies from inside the app instead of the jailbreak prefix.
+    frameworks = "EeveeSpotify_FRAMEWORKS = AudioToolbox AVFoundation MediaPlayer CoreMedia Network"
+    if not native:
+        frameworks += "\nEeveeSpotify_LDFLAGS += -Xlinker -rpath -Xlinker @executable_path/Frameworks"
+    replace(mk, "EeveeSpotify_FRAMEWORKS = AudioToolbox\n", frameworks + "\n")
+
+    if native:
+        control = root / "control"
+        replace(control, "Package: com.eevee.spotify", "Package: com.roylax1337.eeveeanticensor")
+        replace(control, "Name: EeveeSpotify", "Name: EeveeAntiCensor")
+        replace(control, f"Version: {EEVEE_VERSION}", f"Version: {version().replace('-', '~')}")
+        replace(control, "Maintainer: jaydenjcpy", "Maintainer: Roylax1337")
+        replace(control,
+                "Description: A tweak to get Spotify Premium for free, just like Spotilife",
+                "Description: EeveeSpotify with AntiCensor audio replacement")
+        # A blank line starts another stanza, which dpkg-deb rejects.
+        control.write_text(control.read_text().rstrip() + "\nConflicts: com.eevee.spotify\n")
+
+
 def stage(root, native=False):
     c = root / "Sources/EeveeSpotifyC"
     k = root / "Sources/EeveeSpotify/Karaoke"
@@ -80,51 +111,13 @@ def stage(root, native=False):
         destination = bridge if name == "EACBridge.h" else c / "EAC"
         shutil.copyfile(ROOT / "Sources" / name, destination / name)
     (bridge / "module.modulemap").write_text('module EACBridge { header "EACBridge.h" export * }\n')
-    mk = root / "Makefile"
-    for pattern in ("find Sources/EeveeSpotifyC -name '*.m'", "find Sources/EeveeSpotify -name '*.swift'"):
-        if pattern not in mk.read_text():
-            raise ValueError(f"Check source discovery in Makefile: {pattern}")
-    replace(mk, "REPO_SLUG ?=", "REPO_SLUG := SideloadLabs/EeveeSpotifyReincarnated\nREPO_SLUG ?=")
-    replace(mk, "BRANCH_NAME ?=", f"BRANCH_NAME := {REV}\nBRANCH_NAME ?=")
-    for flags in ("SWIFTFLAGS", "CFLAGS"):
-        marker = f"EeveeSpotify_{flags} = "
-        replace(mk, marker, marker + "-ISources/EeveeSpotifyC/EACBridge ")
-    # Feather installs the dependencies inside the app. Theos rootless
-    # otherwise emits only jailbreak locations in the tweak's LC_RPATH.
-        replace(mk, "EeveeSpotify_FRAMEWORKS = AudioToolbox",
-            "EeveeSpotify_FRAMEWORKS = AudioToolbox AVFoundation MediaPlayer CoreMedia Network")
-
+    configure_build(root, native)
     if not native:
-        replace(mk, "EeveeSpotify_FRAMEWORKS = AudioToolbox AVFoundation MediaPlayer CoreMedia Network",
-                "EeveeSpotify_FRAMEWORKS = AudioToolbox AVFoundation MediaPlayer CoreMedia Network\n"
-                "EeveeSpotify_LDFLAGS += -Xlinker -rpath -Xlinker @executable_path/Frameworks")
-
         replace(k / "KaraokeMetalBackgroundView.swift",
                 'let metallibPath = "/Library/MobileSubstrate/DynamicLibraries/KaraokeBackgroundShader.metallib"',
                 'let metallibPath = Bundle.main.path(forResource: "KaraokeBackgroundShader", '
                 'ofType: "metallib", inDirectory: "EeveeSpotify.bundle")\n'
                 '            ?? "/Library/MobileSubstrate/DynamicLibraries/KaraokeBackgroundShader.metallib"')
-    else:
-        control = root / "control"
-
-        replace(control, "Package: com.eevee.spotify",
-                "Package: com.roylax1337.eeveeanticensor")
-
-        replace(control, "Name: EeveeSpotify",
-                "Name: EeveeAntiCensor")
-
-        replace(control, f"Version: {EEVEE_VERSION}",
-                f"Version: {version().replace('-', '~')}")
-
-        replace(control, "Maintainer: jaydenjcpy",
-                "Maintainer: Roylax1337")
-
-        replace(control,
-                "Description: A tweak to get Spotify Premium for free, just like Spotilife",
-                "Description: EeveeSpotify with AntiCensor audio replacement")
-
-        with control.open("a") as f:
-            f.write("\nConflicts: com.eevee.spotify\n")
     startup = root / "Sources/EeveeSpotify/Tweak.x.swift"
     replace(startup, "import EeveeSpotifyC", "import EeveeSpotifyC\nimport EACBridge")
     shutil.copyfile(ROOT / "Sources/EACRows.x.swift", startup.with_name("EACRows.x.swift"))
@@ -168,14 +161,16 @@ def stage(root, native=False):
             "if ((!replaced && !shifted && !equalized) || direct)")
 
 
-def check_source(path):
+def check_source(path, native=False):
     # Dry-run the real insertion points in a disposable copy. This command
     # never runs the candidate's scripts or produces an unverified build tree.
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         shutil.copyfile(path / "Makefile", root / "Makefile")
+        if native:
+            shutil.copyfile(path / "control", root / "control")
         shutil.copytree(path / "Sources", root / "Sources")
-        stage(root)
+        stage(root, native=native)
         print("Required Eevee integration points passed")
 
 
@@ -191,7 +186,7 @@ def main():
         if args.archive or args.output:
             parser.error("--check-source cannot be combined with a build")
         try:
-            check_source(args.check_source)
+            check_source(args.check_source, args.native)
         except (ValueError, OSError) as exc:
             parser.error(str(exc))
         return

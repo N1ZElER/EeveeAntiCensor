@@ -57,6 +57,11 @@ def verify_tree(root, mode="feather"):
 
     resources = base / "Application Support/EeveeSpotify.bundle"
 
+    if mode != "feather":
+        for notice in ("Eevee", "SwiftProtobuf", "Sources"):
+            path = resources / "Licenses" / (notice + ".txt")
+            require(path.is_file() and path.stat().st_size, f"Missing {notice} notice")
+
     for file in (
         library,
         library.with_suffix(".plist"),
@@ -87,6 +92,7 @@ def verify_tree(root, mode="feather"):
         b"EACRowState",
         b"EACOfflineAutomatic",
         b"EACOfflineKeepPlayed",
+        b"EACUsageDisabled",
         b"com.roylax1337.eac.native",
     ):
         require(marker in binary,
@@ -165,6 +171,8 @@ def main(package, destination, mode="feather"):
             version().replace("-", "~"),
             "Unexpected package version"
         )
+        require("com.eevee.spotify" in field(package, "Conflicts").replace(",", " ").split(),
+                "Missing conflict with a separate Eevee installation")
 
         dependencies = field(package, "Depends")
 
