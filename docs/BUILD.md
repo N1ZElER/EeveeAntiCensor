@@ -40,6 +40,8 @@
 
 Нужны полный Xcode 26.3 с iPhoneOS SDK, Metal Toolchain, Git, Homebrew и Python 3.12+ с поддержкой `tarfile.data_filter`. Перед сборкой завершите первый запуск Xcode. Путь к проекту должен быть без пробелов.
 
+В GitHub Actions только аудиотест `tests/render.py` использует Xcode 26.6. На macOS 26.4 и новее AddressSanitizer из Xcode 26.3 может [зависать при запуске](https://github.com/llvm/llvm-project/issues/200447). Для локальной проверки на этих версиях macOS подойдёт Xcode 26.4.1 или новее.
+
 ```sh
 git clone https://github.com/Roylax1337/EeveeAntiCensor.git
 cd EeveeAntiCensor

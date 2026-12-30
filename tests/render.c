@@ -176,6 +176,7 @@ static void routeAndQueue(void) {
 }
 
 int main(void) {
+    fputs("Render test started, checking PCM layouts and track transitions\n", stderr);
     uint32_t seed = 37;
     for (unsigned i = 0; i < sizeof pcm / sizeof *pcm; ++i) {
         seed = 1664525u * seed + 1013904223u;

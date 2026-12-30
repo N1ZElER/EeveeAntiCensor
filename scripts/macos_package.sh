@@ -101,7 +101,15 @@ fi
 
 bash "$project/scripts/check_ios_sources.sh" "$out/staged"
 bash "$project/scripts/check_observer.sh" "$out/staged"
-python3 "$project/tests/render.py" "$out/staged"
+(
+    # Xcode 26.3's AddressSanitizer can hang before main on macOS 26.4+
+    # (llvm/llvm-project#200447). Only the host render test needs newer Clang.
+    if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+        export DEVELOPER_DIR=/Applications/Xcode_26.6.app/Contents/Developer
+    fi
+    xcrun --sdk macosx clang --version
+    python3 "$project/tests/render.py" "$out/staged"
+)
 
 git init -q "$THEOS"
 
