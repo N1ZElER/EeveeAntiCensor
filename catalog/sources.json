@@ -1,12 +1,24 @@
 {
   "schema": 1,
-  "revision": 2,
+  "revision": 3,
   "checkMinutes": 30,
   "refreshHours": 12,
   "metadata": {
-    "spotify": ["upstream", "backup"],
-    "legacy": ["upstream", "backup"],
-    "community": ["upstream", "backup"]
+    "spotify": [
+      "upstream",
+      "https://eeveemod.duckdns.org/catalog/spotify.json",
+      "backup"
+    ],
+    "legacy": [
+      "upstream",
+      "https://eeveemod.duckdns.org/catalog/legacy.json",
+      "backup"
+    ],
+    "community": [
+      "upstream",
+      "https://eeveemod.duckdns.org/catalog/community.json",
+      "backup"
+    ]
   },
   "audio": {
     "legacy": ["upstream"],
