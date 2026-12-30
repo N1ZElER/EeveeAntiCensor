@@ -1241,6 +1241,7 @@ static UIImage *signalBars(int level) {
     if (!self.mini) {
         self.mini = badge(@"E");
         self.mini.layer.cornerRadius = 5;
+        self.mini.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleTopMargin;
     }
     // Mini-player E is the catalog indicator. Reserve green for audio
     // actually being replaced, including after a pause or route change.
@@ -1273,22 +1274,51 @@ static UIImage *signalBars(int level) {
         [self.mini.accessibilityLabel stringByAppendingFormat:@" · %@", reason] : self.mini.accessibilityLabel;
 }
 
-- (void)showMini:(UIView *)bar {
-    if (!bar) { [self.mini removeFromSuperview]; return; }
-    CGRect cover = CGRectZero;
-    NSMutableArray *nodes = [NSMutableArray arrayWithObject:bar];
+// Liquid Glass animates the card inside the bar and can scale the artwork
+// independently. Find the leading square by its unscaled size, as Eevee does.
+static UIView *miniCover(UIView *bar, UIView *current) {
+    if (!bar) return nil;
+    UIView *cover = nil;
+    CGFloat left = CGRectGetMinX(bar.bounds) + CGRectGetWidth(bar.bounds) / 3;
+    NSMutableArray<UIView *> *nodes = [bar.subviews mutableCopy];
     for (NSUInteger i = 0; i < nodes.count && i < 96; ++i) {
         UIView *v = nodes[i];
-        if (!shown(v)) continue;
-        CGRect f = [v convertRect:v.bounds toView:bar];
-        if (f.size.width >= 24 && f.size.width <= 80 && fabs(f.size.height-f.size.width) <= 2 &&
-            CGRectGetMinX(f) >= 0 && CGRectGetMidX(f) < bar.bounds.size.width/3 &&
-            f.size.width > cover.size.width) cover = f;
+        if (!shown(v) || [v isKindOfClass:UILabel.class]) continue;
+        if ([v isKindOfClass:UIVisualEffectView.class]) {
+            [nodes addObjectsFromArray:((UIVisualEffectView *)v).contentView.subviews];
+            continue;
+        }
         [nodes addObjectsFromArray:v.subviews];
+        if ([v isKindOfClass:UIButton.class] || [v isKindOfClass:UIScrollView.class]) continue;
+        CGSize size = v.bounds.size;
+        if (size.width < 24 || size.width > 80 || fabs(size.height - size.width) > 2) continue;
+        CGRect f = [v convertRect:v.bounds toView:bar];
+        if (!CGRectIntersectsRect(f, bar.bounds) || CGRectGetMidX(f) < CGRectGetMinX(bar.bounds)) continue;
+        // Keep the same view through a spring or a quick reversal, even
+        // when the dock briefly moves it out of the leading third.
+        if (v == current && CGRectGetMidX(f) < CGRectGetMidX(bar.bounds)) return v;
+        if (CGRectGetMinX(f) < left) {
+            left = CGRectGetMinX(f);
+            cover = v;
+        }
     }
-    if (CGRectIsEmpty(cover)) { [self.mini removeFromSuperview]; return; }
-    place(self.mini, bar, CGRectMake(CGRectGetMaxX(cover)-15, CGRectGetMaxY(cover)-15, 16, 16));
-    if (bar.subviews.lastObject != self.mini) [bar bringSubviewToFront:self.mini];
+    return cover;
+}
+
+- (void)showMini:(UIView *)bar {
+    EACBadge *mini = self.mini;
+    UIView *cover = miniCover(bar, mini.superview);
+    if (!cover) { [mini removeFromSuperview]; return; }
+    // Keep the badge inside the rounded mask, including circular covers.
+    // Its position now follows the artwork's animation between status reads.
+    CGRect b = cover.bounds;
+    CGFloat radius = cover.clipsToBounds ? MIN(cover.layer.cornerRadius, CGRectGetWidth(b) / 2) : 0;
+    CGFloat inset = ceil(MAX(0, radius - mini.layer.cornerRadius) * .3);
+    CGRect frame = CGRectMake(CGRectGetMaxX(b) - 16 - inset, CGRectGetMaxY(b) - 16 - inset, 16, 16);
+    [UIView performWithoutAnimation:^{
+        place(mini, cover, frame);
+        if (cover.subviews.lastObject != mini) [cover bringSubviewToFront:mini];
+    }];
 }
 
 // The full player has a dedicated metadata controller, not a track row.
