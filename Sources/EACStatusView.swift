@@ -287,7 +287,7 @@ struct EACStatusView: View {
     private static let version = "@EAC_VERSION@"
     @State private var checkingCatalog = false
     @State private var catalogMessage: String?
-    @State private var sourceStatus = "Загрузка источников…"
+    @State private var sourceStatus: String?
     @State private var nextSourceRead = Date.distantPast
     @State private var usageEnabled = EACStatisticsEnabled()
     @State private var usageHost: String?
@@ -400,10 +400,30 @@ struct EACStatusView: View {
     }
 
     private var usageNote: String {
-        guard usageEnabled else { return "Статистика отключена. Каталог обновляется напрямую." }
-        let info = "До одного раза в сутки при проверке каталога передаются версия твика и интервал с прошлой отметки. Без ID устройства, аккаунта и истории прослушивания."
-        guard let host = usageHost else { return "Сервер пока не подключён. Данные не отправляются." }
-        return info + " Сервер " + host
+        guard usageEnabled else { return "Счётчик выключен. Все функции AntiCensor доступны." }
+        guard sourceStatus != nil else { return "Загрузка настроек счётчика…" }
+        guard usageHost != nil else { return "Сервер пока не подключён. Статистика не отправляется." }
+        return "При проверке каталога отправляются версия AntiCensor и число дней с прошлой отметки. Не чаще раза в день."
+    }
+
+    private var usageFooter: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(usageNote)
+            DisclosureGroup("Как работает счётчик") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Счётчик помогает оценить число активных установок и понять, какие версии поддерживать.")
+                    if !usageEnabled || usageHost == nil {
+                        Text("Если счётчик включён и сервер подключён, при проверке каталога передаются версия AntiCensor и число дней с прошлой отметки. Не чаще раза в день.")
+                    }
+                    Text("В статистику не входят аккаунт Spotify, ID устройства и история прослушивания. Cloudflare видит IP при подключении. Счётчик сохраняет только общие итоги.")
+                    if let host = usageHost {
+                        Text(verbatim: host)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     private var catalogLabel: String {
@@ -414,6 +434,7 @@ struct EACStatusView: View {
 
     var body: some View {
         let item = display
+        let sourceStatus = self.sourceStatus ?? "Загрузка источников…"
         List {
             Section(header: Text("Воспроизведение"), footer: Text(
                 "Серая E — отметка Spotify. Красная E означает, что найдена запись в каталоге. Зелёная E в мини-плеере появляется во время подмены."
@@ -452,8 +473,8 @@ struct EACStatusView: View {
                 .disabled(checkingCatalog || status.phase == EACConflict)
             }
 
-            Section(header: Text("Конфиденциальность"), footer: Text(usageNote)) {
-                SettingsToggle(title: "Статистика использования", subtitle: "Подсчёт активных установок",
+            Section(header: Text("Конфиденциальность"), footer: usageFooter) {
+                SettingsToggle(title: "Счётчик установок", subtitle: "Без данных о треках",
                                icon: "chart.bar.fill", color: .blue,
                                isOn: Binding(get: { usageEnabled }, set: { enabled in
                                    EACSetStatisticsEnabled(enabled)
