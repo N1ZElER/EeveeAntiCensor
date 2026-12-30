@@ -21,6 +21,9 @@ import prepare_eevee as stage
 import verify_ipa as ipa
 import verify_package as deb
 
+# Synthetic values for the target without a fixed upstream build/UUID.
+GENERIC = ipa.SpotifyIdentity("9.2.10", "921001234", "1234abcd" * 4)
+
 
 class PackagingTest(unittest.TestCase):
     def setUp(self):
@@ -125,11 +128,11 @@ Depends: firmware (>= 16.1)
             with self.assertRaisesRegex(SystemExit, "one bundled copy"):
                 deb.verify_tree(self.root, "rootless")
 
-    def fixture(self, mode="clean", build="920202587"):
+    def fixture(self, mode="clean", identity=ipa.PROFILE):
         # The input is an inert header with no instructions or audio.
         path = self.root / f"{mode}.ipa"
         files = {}
-        commands = [struct.pack("<II", 0x1B, 24) + bytes.fromhex(ipa.UUID)]
+        commands = [struct.pack("<II", 0x1B, 24) + bytes.fromhex(identity.uuid)] if identity.uuid else []
         if mode != "clean":
             files["EeveeSpotify.dylib"] = (b"EACDecodedTrack EACCatalog EACOverlay EACUsageDisabled "
                                            b"EACOfflineAutomatic EeveePixieUpdateArtistDownloads")
@@ -146,7 +149,7 @@ Depends: firmware (>= 16.1)
         header = struct.pack("<8I", 0xFEEDFACF, 0x100000C, 0, 2, len(commands), len(table), 0, 0)
         with ZipFile(path, "w") as archive:
             archive.writestr(ipa.APP + "Info.plist", plistlib.dumps({
-                "CFBundleShortVersionString": "9.2.2", "CFBundleVersion": build,
+                "CFBundleShortVersionString": identity.version, "CFBundleVersion": identity.build,
                 "CFBundleIdentifier": "com.spotify.client",
             }))
             archive.writestr(ipa.APP + "Spotify", header + table)
@@ -161,8 +164,37 @@ Depends: firmware (>= 16.1)
             for wrong in {"clean", "Patched", "NoPatch"} - {mode}:
                 with self.subTest(mode=mode, wrong=wrong), self.assertRaises(SystemExit):
                     ipa.verify(path, wrong)
-        with self.assertRaisesRegex(SystemExit, "Wrong Spotify build"):
-            ipa.verify(self.fixture(build="1"), "clean")
+
+    def test_version_selection_and_identity(self):
+        for identity in (GENERIC, ipa.PROFILE):
+            for mode in ("clean", "Patched", "NoPatch"):
+                path = self.fixture(mode, identity)
+                self.assertEqual(ipa.verify(path, mode, identity.version), identity)
+                other = ipa.PROFILE if identity == GENERIC else GENERIC
+                with self.assertRaisesRegex(SystemExit, "Expected Spotify"):
+                    ipa.verify(path, mode, other.version)
+            for invalid in (identity._replace(build="invalid"), identity._replace(build=other.build),
+                            identity._replace(uuid=other.uuid), identity._replace(uuid="0" * 32),
+                            identity._replace(uuid=""), identity._replace(version="9.2.8")):
+                with self.subTest(invalid=invalid), self.assertRaises(SystemExit):
+                    ipa.verify(self.fixture(identity=invalid), "clean")
+
+    def test_both_outputs_must_match_the_same_clean_input(self):
+        def run(mode, identity):
+            return subprocess.run([sys.executable, SCRIPTS / "verify_ipa.py", self.fixture(mode, identity),
+                                   mode, "--identity", self.root / "spotify.json"],
+                                  capture_output=True, text=True, timeout=10)
+
+        clean = run("clean", GENERIC)
+        self.assertEqual(clean.returncode, 0, clean.stderr)
+        for mode in ("Patched", "NoPatch"):
+            result = run(mode, GENERIC)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for other in (GENERIC._replace(build="921001235"), GENERIC._replace(uuid="abcd1234" * 4),
+                          ipa.PROFILE):
+                result = run(mode, other)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("changed from the clean input", result.stderr)
 
     def test_invalid_archive(self):
         symlink = ZipInfo(ipa.APP + "alias")
@@ -180,29 +212,40 @@ Depends: firmware (>= 16.1)
             ipa.verify(path, "Patched")
 
     def test_report_and_relink_sources_match_the_output(self):
-        path = self.fixture("Patched")
-        report = {"source_commit": stage.REV, "pixie_version": "1.5", "spotify_version": "9.2.2",
-                  "spotify_uuid": ipa.UUID, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+        for mode, identity in (("Patched", ipa.PROFILE), ("NoPatch", GENERIC)):
+            with self.subTest(mode=mode):
+                self.check_report(mode, identity)
+
+    def check_report(self, mode, identity):
+        path = self.fixture(mode, identity)
+        report = {"source_commit": stage.REV, "pixie_version": "1.5", "spotify_version": identity.version,
+                  "spotify_uuid": identity.uuid, "generic": identity == GENERIC,
+                  "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
         manifest = path.with_suffix(".build.json")
         manifest.write_text(json.dumps(report))
         with self.assertRaisesRegex(SystemExit, "Missing Pixie relink source"):
-            ipa.verify_report(path)
-        for member in ("README.md", "NativeDownloads/targets/spotify-9.2.2.json",
+            ipa.verify_report(path, identity)
+        for member in ("README.md", "NativeDownloads/src/Library/OfflineLibraryCatalog.m",
                        "NativeDownloads/tools/build_eevee_9192.py", "NativeDownloads/vendor/M4A-NOTICES.md"):
             target = path.with_suffix(".relink-sources") / member
             target.parent.mkdir(exist_ok=True, parents=True)
             target.write_bytes(b"fixture")
-        ipa.verify_report(path)
-        manifest.write_text(json.dumps({**report, "pixie_version": "1.4"}))
+        if identity == ipa.PROFILE:
+            with self.assertRaisesRegex(SystemExit, "Missing Pixie relink source"):
+                ipa.verify_report(path, identity)
+            profile = path.with_suffix(".relink-sources") / "NativeDownloads/targets/spotify-9.2.2.json"
+            profile.parent.mkdir()
+            profile.write_bytes(b"fixture")
+        ipa.verify_report(path, identity)
+        manifest.write_text(json.dumps({**report, "generic": not report["generic"]}))
         with self.assertRaisesRegex(SystemExit, "pinned target"):
-            ipa.verify_report(path)
-        for field in ("sha256", "source_commit", "pixie_version", "spotify_uuid"):
+            ipa.verify_report(path, identity)
+        for field in ("sha256", "source_commit", "pixie_version", "spotify_uuid", "spotify_version"):
             manifest.write_text(json.dumps({**report, field: "wrong"}))
             with self.subTest(field=field), self.assertRaises(SystemExit):
-                ipa.verify_report(path)
+                ipa.verify_report(path, identity)
 
     def test_input_validation_without_network_or_logging_the_url(self):
-        fixture = self.fixture()
         stub = self.root / "curl"
         stub.write_text("""#!/bin/sh
 while [ "$#" -gt 1 ]; do
@@ -213,16 +256,24 @@ exit 1
 """)
         stub.chmod(0o755)
         url = "https://example.invalid/fixture?key=private-value"
-        digest = hashlib.sha256(fixture.read_bytes()).hexdigest().upper()
-        for link, sha, ok in [(url, digest, True), (url, "", True), ("", "", False),
-                              (url.replace("https:", "http:"), "", False), (url + "\n", "", False),
-                              (url, "bad", False), (url, "0" * 64, False)]:
+
+        def check(fixture, link, sha, ok, version=""):
             env = dict(os.environ, PATH=str(self.root) + os.pathsep + os.environ["PATH"],
-                       IPA_URL=link, IPA_SHA256=sha, FIXTURE=str(fixture))
+                       IPA_URL=link, IPA_SHA256=sha, FIXTURE=str(fixture), SPOTIFY_VERSION=version)
             result = subprocess.run(["bash", SCRIPTS / "fetch_ipa.sh", self.root / "download.ipa"],
                                     env=env, capture_output=True, text=True, timeout=15)
             self.assertNotIn("private-value", result.stderr + result.stdout)
             self.assertEqual(result.returncode == 0, ok, result.stderr)
+
+        fixture = self.fixture(identity=GENERIC)
+        digest = hashlib.sha256(fixture.read_bytes()).hexdigest().upper()
+        for link, sha, ok in [(url, digest, True), (url, "", True), ("", "", False),
+                              (url.replace("https:", "http:"), "", False), (url + "\n", "", False),
+                              (url, "bad", False), (url, "0" * 64, False)]:
+            check(fixture, link, sha, ok)
+        legacy = self.fixture(identity=ipa.PROFILE)
+        check(legacy, url, "", False)
+        check(legacy, url, "", True, "9.2.2")
 
 
 if __name__ == "__main__":

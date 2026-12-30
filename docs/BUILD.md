@@ -17,15 +17,22 @@
 
 Владелец основного публичного репозитория выбирает нужный сценарий в **Actions → Run workflow** и ветку `main`. Запуски независимы. Изменения в `main` сами по себе не запускают сборку. Сценарии не создают тег или релиз.
 
-- [Build IPA](https://github.com/Roylax1337/EeveeAntiCensor/actions/workflows/ipa.yml) собирает Patched и NoPatch. Для входного файла нужна прямая HTTPS-ссылка на чистую совместимую Spotify 9.2.2 (920202587), на использование которой есть необходимые права. Публичную ссылку можно указать в `ipa_url`. Для приватной ссылки используется секрет `SPOTIFY_IPA_URL` в **Settings → Secrets and variables → Actions → New repository secret**. В этом случае поле `ipa_url` остаётся пустым. При заполнении обоих вариантов приоритет у поля формы. Поле `ipa_sha256` позволяет дополнительно сверить контрольную сумму исходного файла до установки инструментов.
+- [Build IPA](https://github.com/Roylax1337/EeveeAntiCensor/actions/workflows/ipa.yml) собирает Patched и NoPatch. В поле `spotify_version` по умолчанию выбрана **9.2.10**. Нужна прямая HTTPS-ссылка на чистую IPA выбранной версии, на использование которой есть необходимые права. Публичную ссылку можно указать в `ipa_url`. Для приватной ссылки используется секрет `SPOTIFY_IPA_URL` в **Settings → Secrets and variables → Actions**. В этом случае поле `ipa_url` остаётся пустым. При заполнении обоих вариантов приоритет у поля формы. Поле `ipa_sha256` позволяет дополнительно сверить контрольную сумму исходного файла до установки инструментов.
 - [Build DEB (Rootless + RootHide)](https://github.com/Roylax1337/EeveeAntiCensor/actions/workflows/builddeb.yml) запускает два независимых задания без входной IPA. Каждое создаёт свой DEB и файл `.sha256`.
 
 > [!IMPORTANT]
 > Секрет защищает только адрес исходного файла. В публичном репозитории готовые артефакты доступны другим пользователям GitHub после входа в аккаунт. Срок хранения составляет три дня. Для закрытой сборки подходит локальный запуск на Mac.
 
-Ветка `main` использует проверку входной IPA по версии, номеру сборки и UUID профиля Spotify 9.2.2. Поддержка других версий в самом Eevee не расширяет этот список автоматически.
+Смена версии в форме не обновляет ссылку в секрете. Если ссылка ведёт на другую версию Spotify, проверка остановится до установки инструментов. При локальном запуске версию задаёт переменная `SPOTIFY_VERSION`.
 
-Для IPA [build_ipa.sh](../scripts/build_ipa.sh) использует одну закреплённую ревизию Eevee и Pixie Manager 1.5 для Spotify 9.2.2. Patched отличается подключением `zxPluginsInject.dylib`. [verify_ipa.py](../scripts/verify_ipa.py) проверяет каждый вариант, контрольную сумму из отчёта Pixie и наличие исходников для повторной сборки. В **Artifacts** отдельно сохраняются IPA с `SHA256SUMS.txt` и отчёты с исходниками Pixie.
+[build_ipa.sh](../scripts/build_ipa.sh) использует одну закреплённую ревизию [Eevee 7.6.0 и Pixie 1.5](https://github.com/SideloadLabs/EeveeSpotifyReincarnated/releases/tag/7.6.0) для обеих IPA.
+
+| Spotify | Режим Pixie |
+| --- | --- |
+| **9.2.10** | Универсальный режим [из сборки Eevee](https://github.com/SideloadLabs/EeveeSpotifyReincarnated/blob/741d761624f18db948d0f7fff11d8681d6712b31/.github/workflows/buildpatched.yml#L165). Экспорт аудио в файлы недоступен. Предупреждения Pixie видны в журнале сборки. |
+| 9.2.2 | Профиль для сборки 920202587 с фиксированным UUID. |
+
+[verify_ipa.py](../scripts/verify_ipa.py) сверяет версию, номер сборки и UUID обеих IPA с исходным файлом. Для каждого варианта проверяются режим и версия Pixie, ревизия Eevee, контрольная сумма из отчёта и наличие исходников для повторной сборки. Patched отличается подключением `zxPluginsInject.dylib`. В **Artifacts** отдельно сохраняются IPA с `SHA256SUMS.txt` и отчёты с исходниками Pixie. Проверка файлов не подтверждает работу загрузок на устройстве.
 
 Для DEB [macos_package.sh](../scripts/macos_package.sh) использует соответствующую схему Theos. [verify_package.py](../scripts/verify_package.py) проверяет состав, архитектуру, версию, идентификатор пакета и зависимости. Пакеты используют идентификатор `com.roylax1337.eeveeanticensor`, архитектуры `iphoneos-arm64` (Rootless) и `iphoneos-arm64e` (RootHide). Проверка пакета не заменяет тест на iPhone.
 

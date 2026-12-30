@@ -1,11 +1,19 @@
 name: Build IPA
-run-name: Build IPA · Patched + NoPatch · Eevee 7.6.0 · Pixie 1.5
+run-name: Build IPA · Spotify ${{ inputs.spotify_version }} · Eevee 7.6.0 · Pixie 1.5
 
 on:
   workflow_dispatch:
     inputs:
+      spotify_version:
+        description: "Spotify version of the input IPA"
+        type: choice
+        required: true
+        default: '9.2.10'
+        options:
+          - '9.2.10'
+          - '9.2.2'
       ipa_url:
-        description: "Public HTTPS URL for a clean Spotify 9.2.2 IPA. Leave empty to use the SPOTIFY_IPA_URL secret."
+        description: "Public HTTPS URL for a clean IPA of the selected Spotify version. Leave empty to use the SPOTIFY_IPA_URL secret."
         required: false
         type: string
       ipa_sha256:
@@ -29,6 +37,7 @@ jobs:
     timeout-minutes: 60
 
     env:
+      SPOTIFY_VERSION: ${{ inputs.spotify_version }}
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
@@ -117,7 +126,10 @@ jobs:
           echo "EAC_VERSION=$(cat VERSION)" >> "$GITHUB_ENV"
           {
             printf '### EeveeAntiCensor %s · IPA\n\n' "$(cat VERSION)"
-            echo 'Patched + NoPatch · Spotify 9.2.2 · Eevee 7.6.0 · Pixie 1.5'
+            printf 'Patched + NoPatch · Spotify %s · Eevee 7.6.0 · Pixie 1.5\n' "$SPOTIFY_VERSION"
+            if [[ "$SPOTIFY_VERSION" == 9.2.10 ]]; then
+              printf '\nPixie uses generic mode on this version. Audio file export is unavailable.\n'
+            fi
             echo '~~~'
             cat "$RUNNER_TEMP/eac-ipa/output/SHA256SUMS.txt"
             echo '~~~'
@@ -126,7 +138,7 @@ jobs:
       - name: Upload IPA packages
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: EeveeAntiCensor-IPA-${{ env.EAC_VERSION }}
+          name: EeveeAntiCensor-IPA-${{ env.EAC_VERSION }}-Spotify-${{ env.SPOTIFY_VERSION }}
           retention-days: 3
           compression-level: 0
           if-no-files-found: error
@@ -137,7 +149,7 @@ jobs:
       - name: Upload build reports and Pixie relink sources
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: EeveeAntiCensor-Build-Reports-${{ env.EAC_VERSION }}
+          name: EeveeAntiCensor-Build-Reports-${{ env.EAC_VERSION }}-Spotify-${{ env.SPOTIFY_VERSION }}
           retention-days: 3
           if-no-files-found: error
           path: |

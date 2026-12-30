@@ -31,4 +31,4 @@ if [[ -n "$sha" ]]; then
         exit 1
     }
 fi
-python3 "$(dirname "$0")/verify_ipa.py" "$out" clean
+python3 "$(dirname "$0")/verify_ipa.py" "$out" clean --expected-version "${SPOTIFY_VERSION:-9.2.10}"

@@ -13,6 +13,8 @@ WORK=$(cd "$WORK" && pwd)
 
 VERSION=$(cat "$PROJECT/VERSION")
 REV=$(python3 "$PROJECT/scripts/prepare_eevee.py" --revision)
+SPOTIFY_VERSION=${SPOTIFY_VERSION:-9.2.10}
+IDENTITY="$WORK/spotify.json"
 
 BUILD="$WORK/build"
 EXTRACT="$WORK/extracted"
@@ -22,7 +24,8 @@ OUTPUT="$WORK/output"
 mkdir "$EXTRACT" "$OUTPUT"
 
 # Validate clean input before compilation.
-python3 "$PROJECT/scripts/verify_ipa.py" "$IPA" clean
+python3 "$PROJECT/scripts/verify_ipa.py" "$IPA" clean \
+    --expected-version "$SPOTIFY_VERSION" --identity "$IDENTITY"
 
 # Build EAC using all existing regression tests.
 EAC_REQUIRE_PIXIE=1 bash "$PROJECT/scripts/macos_package.sh" "$BUILD"
@@ -47,13 +50,22 @@ git -C "$UPSTREAM" remote add origin \
 git -C "$UPSTREAM" fetch --quiet --depth=1 origin "$REV"
 git -C "$UPSTREAM" checkout -q --detach FETCH_HEAD
 
-# Prepare Pixie specifically for Spotify 9.2.2.
-export PIXIE_TARGET="targets/spotify-9.2.2.json"
-
 cd "$UPSTREAM"
 
-python3 NativeDownloads/tools/port/regenerate_headers.py
-python3 NativeDownloads/tools/validate_eevee_9192.py
+# Match the upstream Eevee 7.6.0 workflow. Never carry a local profile into a generic build.
+unset PIXIE_TARGET
+PIXIE_BUILDER=(python3 NativeDownloads/tools/build_eevee_9192.py)
+case "$SPOTIFY_VERSION" in
+    9.2.10)
+        PIXIE_BUILDER+=(--generic)
+        ;;
+    9.2.2)
+        export PIXIE_TARGET="targets/spotify-$SPOTIFY_VERSION.json"
+        python3 NativeDownloads/tools/port/regenerate_headers.py
+        python3 NativeDownloads/tools/validate_eevee_9192.py
+        ;;
+    *) echo "Unsupported Spotify version" >&2; exit 1 ;;
+esac
 
 # Inject Eevee and AntiCensor exactly once.
 BASE_NO="$WORK/base-nopatch.ipa"
@@ -87,13 +99,13 @@ add_pixie() {
     test -s "$injected"
 
     # Official upstream Pixie builder.
-    python3 NativeDownloads/tools/build_eevee_9192.py \
+    "${PIXIE_BUILDER[@]}" \
         "$base" \
         --eevee-dylib "$injected" \
         --output "$target"
 
     python3 "$PROJECT/scripts/verify_ipa.py" \
-        "$target" "$variant" --check-report
+        "$target" "$variant" --identity "$IDENTITY" --check-report
 }
 
 add_pixie NoPatch "$BASE_NO"
