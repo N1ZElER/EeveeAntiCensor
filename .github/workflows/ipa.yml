@@ -1,5 +1,5 @@
-name: Build IPA
-run-name: Build IPA · Spotify ${{ inputs.spotify_version }} · Eevee 7.6.0 · Pixie 1.5
+﻿name: Build IPA
+run-name: Build IPA В· Spotify ${{ inputs.spotify_version }} В· Eevee 7.6.0 В· Pixie 1.5
 
 on:
   workflow_dispatch:
@@ -26,12 +26,6 @@ permissions:
 
 jobs:
   build:
-    if: >-
-      github.repository_id == '1495111744' &&
-      github.event.repository.visibility == 'public' &&
-      github.ref == 'refs/heads/main' &&
-      github.actor == github.repository_owner &&
-      github.triggering_actor == github.repository_owner
 
     runs-on: macos-26
     timeout-minutes: 60
@@ -125,8 +119,8 @@ jobs:
 
           echo "EAC_VERSION=$(cat VERSION)" >> "$GITHUB_ENV"
           {
-            printf '### EeveeAntiCensor %s · IPA\n\n' "$(cat VERSION)"
-            printf 'Patched + NoPatch · Spotify %s · Eevee 7.6.0 · Pixie 1.5\n' "$SPOTIFY_VERSION"
+            printf '### EeveeAntiCensor %s В· IPA\n\n' "$(cat VERSION)"
+            printf 'Patched + NoPatch В· Spotify %s В· Eevee 7.6.0 В· Pixie 1.5\n' "$SPOTIFY_VERSION"
             if [[ "$SPOTIFY_VERSION" == 9.2.10 ]]; then
               printf '\nPixie uses generic mode on this version. Audio file export is unavailable.\n'
             fi
@@ -155,3 +149,4 @@ jobs:
           path: |
             ${{ runner.temp }}/eac-ipa/output/*.build.json
             ${{ runner.temp }}/eac-ipa/output/*.relink-sources/
+
