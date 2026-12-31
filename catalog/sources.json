@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 3,
+  "revision": 4,
   "checkMinutes": 30,
   "refreshHours": 12,
   "metadata": {
@@ -10,9 +10,7 @@
       "backup"
     ],
     "legacy": [
-      "upstream",
-      "https://eeveemod.duckdns.org/catalog/legacy.json",
-      "backup"
+      "https://raw.githubusercontent.com/N1ZElER/Cencers/refs/heads/eac-data/catalog/legacy.json"
     ],
     "community": [
       "upstream",
@@ -21,7 +19,11 @@
     ]
   },
   "audio": {
-    "legacy": ["upstream"],
-    "community": ["upstream"]
+    "legacy": [
+      "https://raw.githubusercontent.com/N1ZElER/Cencers/refs/heads/eac-data/tracks"
+    ],
+    "community": [
+      "https://raw.githubusercontent.com/N1ZElER/Cencers/refs/heads/eac-data/tracks"
+    ]
   }
 }

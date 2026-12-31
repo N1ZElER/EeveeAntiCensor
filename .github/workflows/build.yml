@@ -1,0 +1,52 @@
+name: Build patched IPA
+on:
+  workflow_dispatch:
+    inputs:
+      spotify_ipa_url:
+        description: 'Прямая ссылка на чистый IPA Spotify 9.2.2'
+        required: false
+        type: string
+
+jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      SPOTIFY_IPA_URL: ${{ inputs.spotify_ipa_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install deps
+        run: |
+          brew install ldid xz make
+          git clone --recursive https://github.com/theos/theos.git $HOME/theos
+          echo "$HOME/theos/bin" >> $GITHUB_PATH
+          echo "THEOS=$HOME/theos" >> $GITHUB_ENV
+          pip install cyan
+
+      - name: Build tweak
+        run: |
+          make
+          DYLIB=$(find .theos -name "*.dylib" | head -n 1)
+          if [ -z "$DYLIB" ]; then echo "DYLIB not found"; exit 1; fi
+          echo "DYLIB=$DYLIB" >> $GITHUB_ENV
+
+      - name: Upload dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: tweak-dylib
+          path: ${{ env.DYLIB }}
+
+      - name: Patch IPA
+        if: env.SPOTIFY_IPA_URL != ''
+        run: |
+          curl -L -o spotify.ipa "$SPOTIFY_IPA_URL"
+          cyan -i spotify.ipa -o patched.ipa -d "$DYLIB"
+
+      - name: Upload patched IPA
+        if: env.SPOTIFY_IPA_URL != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: patched-ipa
+          path: patched.ipa
