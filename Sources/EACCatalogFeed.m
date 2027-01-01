@@ -73,3 +73,4 @@ void EACFetchPair(NSDictionary *plan, NSString *group, EACDocReader read,
     fetch(EACMetadataRoots(plan, group), 0, group, read, valid, done);
 }
 
+

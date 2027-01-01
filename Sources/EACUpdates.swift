@@ -1,4 +1,4 @@
-import Foundation
+﻿import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -6,7 +6,7 @@ import FoundationNetworking
 // Only accept release tags used by this project. A final version sorts
 // after its prereleases, and beta.10 sorts after beta.9.
 struct EACRelease: Comparable {
-    static let repository = "https://github.com/Roylax1337/EeveeAntiCensor"
+    static let repository = "https://github.com/N1ZElER/EeveeAntiCensor"
     let tag: String
     private let order: [Int]
     var version: String { tag.hasPrefix("v") ? String(tag.dropFirst()) : tag }
@@ -59,7 +59,7 @@ struct EACRelease: Comparable {
     }
 
     static func check(installed: String, completion: @escaping (Result) -> Void) {
-        let endpoint = URL(string: "https://api.github.com/repos/Roylax1337/EeveeAntiCensor/releases?per_page=100")!
+        let endpoint = URL(string: "https://api.github.com/repos/N1ZElER/EeveeAntiCensor/releases?per_page=100")!
         var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("EeveeAntiCensor", forHTTPHeaderField: "User-Agent")
@@ -75,3 +75,4 @@ struct EACRelease: Comparable {
         session.finishTasksAndInvalidate()
     }
 }
+

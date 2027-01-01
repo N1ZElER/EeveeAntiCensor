@@ -1,4 +1,4 @@
-import Combine
+﻿import Combine
 import EACBridge
 import SwiftUI
 
@@ -33,19 +33,19 @@ private struct EACCatalogMenu: View {
     var body: some View {
         Menu {
             Section(header: Text(sourceStatus)) {
-                source("Резерв каталога", icon: "externaldrive", path: "Roylax1337/EeveeAntiCensor/tree/main/catalog")
+                source("Р РµР·РµСЂРІ РєР°С‚Р°Р»РѕРіР°", icon: "externaldrive", path: "N1ZElER/EeveeAntiCensor/tree/main/catalog")
             }
-            Section(header: Text("Исходные проекты")) {
-                source("Spotify · AntiCensor Add-ons", icon: "music.note.list",
+            Section(header: Text("РСЃС…РѕРґРЅС‹Рµ РїСЂРѕРµРєС‚С‹")) {
+                source("Spotify В· AntiCensor Add-ons", icon: "music.note.list",
                        path: "Kochan29k/spotify-anticensor-addons/tree/main/data")
-                source("Яндекс Музыка · FkCensorData", icon: "music.note",
+                source("РЇРЅРґРµРєСЃ РњСѓР·С‹РєР° В· FkCensorData", icon: "music.note",
                        path: "fcensor-data/FkCensorData")
-                source("Архив · Hazzz895", icon: "archivebox",
+                source("РђСЂС…РёРІ В· Hazzz895", icon: "archivebox",
                        path: "Hazzz895/FckCensorData")
             }
         } label: {
             HStack(spacing: 0) {
-                SettingsLabel(title: "Каталог", subtitle: subtitle, icon: "music.note.list", color: .purple)
+                SettingsLabel(title: "РљР°С‚Р°Р»РѕРі", subtitle: subtitle, icon: "music.note.list", color: .purple)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.footnote.weight(.semibold))
                     .foregroundColor(.secondary)
@@ -53,7 +53,7 @@ private struct EACCatalogMenu: View {
             }
             .contentShape(Rectangle())
         }
-        .accessibilityHint("Показать источники каталога")
+        .accessibilityHint("РџРѕРєР°Р·Р°С‚СЊ РёСЃС‚РѕС‡РЅРёРєРё РєР°С‚Р°Р»РѕРіР°")
     }
 }
 
@@ -76,23 +76,23 @@ private struct EACCacheMenu: View {
 
     private func trackCount(_ n: Int) -> String {
         if !(11...14).contains(n % 100) {
-            if n % 10 == 1 { return "\(n) трек" }
-            if (2...4).contains(n % 10) { return "\(n) трека" }
+            if n % 10 == 1 { return "\(n) С‚СЂРµРє" }
+            if (2...4).contains(n % 10) { return "\(n) С‚СЂРµРєР°" }
         }
-        return "\(n) треков"
+        return "\(n) С‚СЂРµРєРѕРІ"
     }
 
     private func option(_ size: UInt32) -> String {
         // Start with 4 MiB per song until a few actual downloads are available.
         let average = tracks >= 5 && bytes > 0 ? Double(bytes) / Double(tracks) : 4 * 1048576.0
         let capacity = Int((Double(size) * 1048576 / average).rounded(.down))
-        let label = size < 1024 ? "\(size) МБ" : "\(size / 1024) ГБ"
-        return "\(label) · ≈ \(trackCount(capacity))"
+        let label = size < 1024 ? "\(size) РњР‘" : "\(size / 1024) Р“Р‘"
+        return "\(label) В· в‰€ \(trackCount(capacity))"
     }
 
     var body: some View {
         Menu {
-            Section(header: Text("Занято \(bytes / 1048576) МБ · \(trackCount(Int(tracks)))")) {
+            Section(header: Text("Р—Р°РЅСЏС‚Рѕ \(bytes / 1048576) РњР‘ В· \(trackCount(Int(tracks)))")) {
                 ForEach(sizes, id: \.self) { size in
                     Button {
                         guard size != limit else { return }
@@ -109,7 +109,7 @@ private struct EACCacheMenu: View {
             }
         } label: {
             HStack(spacing: 0) {
-                SettingsLabel(title: "Кеш замен", subtitle: reading ? "Подсчёт…" : option(limit),
+                SettingsLabel(title: "РљРµС€ Р·Р°РјРµРЅ", subtitle: reading ? "РџРѕРґСЃС‡С‘С‚вЂ¦" : option(limit),
                               icon: "internaldrive.fill", color: .blue)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.footnote.weight(.semibold))
@@ -125,9 +125,9 @@ private struct EACCacheMenu: View {
 
 private struct EACOfflineView: View {
     @State private var status = EACOfflineStatus()
-    @State private var message = "Проверка…"
+    @State private var message = "РџСЂРѕРІРµСЂРєР°вЂ¦"
     @State private var currentID: String?
-    @State private var size = "Подсчёт…"
+    @State private var size = "РџРѕРґСЃС‡С‘С‚вЂ¦"
     @State private var measured: UInt32?
     @State private var reading = false
     @State private var measuring = false
@@ -147,7 +147,7 @@ private struct EACOfflineView: View {
                 measuring = true
                 EACReadSavedSize { bytes, tracks in
                     let amount = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-                    size = "На устройстве · \(tracks) · \(amount)"
+                    size = "РќР° СѓСЃС‚СЂРѕР№СЃС‚РІРµ В· \(tracks) В· \(amount)"
                     measured = snapshot.revision
                     measuring = false
                 }
@@ -162,59 +162,59 @@ private struct EACOfflineView: View {
 
     private var libraryNote: String {
         if !status.bridge {
-            return "В этой версии Eevee нет совместимого интерфейса списка загрузок. Сохранение при прослушивании работает отдельно."
+            return "Р’ СЌС‚РѕР№ РІРµСЂСЃРёРё Eevee РЅРµС‚ СЃРѕРІРјРµСЃС‚РёРјРѕРіРѕ РёРЅС‚РµСЂС„РµР№СЃР° СЃРїРёСЃРєР° Р·Р°РіСЂСѓР·РѕРє. РЎРѕС…СЂР°РЅРµРЅРёРµ РїСЂРё РїСЂРѕСЃР»СѓС€РёРІР°РЅРёРё СЂР°Р±РѕС‚Р°РµС‚ РѕС‚РґРµР»СЊРЅРѕ."
         }
         if !status.library {
-            return "Проверка читает только список уже скачанных треков. Для сохранения при прослушивании Pixie не нужен."
+            return "РџСЂРѕРІРµСЂРєР° С‡РёС‚Р°РµС‚ С‚РѕР»СЊРєРѕ СЃРїРёСЃРѕРє СѓР¶Рµ СЃРєР°С‡Р°РЅРЅС‹С… С‚СЂРµРєРѕРІ. Р”Р»СЏ СЃРѕС…СЂР°РЅРµРЅРёСЏ РїСЂРё РїСЂРѕСЃР»СѓС€РёРІР°РЅРёРё Pixie РЅРµ РЅСѓР¶РµРЅ."
         }
-        let note = status.idOnly ? "Доступен только поиск по ID. " : ""
-        return note + "Автосохранение проверяет новые загрузки после уведомления Pixie и примерно раз в 30 секунд, пока Spotify открыт. Треки из исключений пропускаются. Ограничение Wi-Fi действует только на массовую загрузку."
+        let note = status.idOnly ? "Р”РѕСЃС‚СѓРїРµРЅ С‚РѕР»СЊРєРѕ РїРѕРёСЃРє РїРѕ ID. " : ""
+        return note + "РђРІС‚РѕСЃРѕС…СЂР°РЅРµРЅРёРµ РїСЂРѕРІРµСЂСЏРµС‚ РЅРѕРІС‹Рµ Р·Р°РіСЂСѓР·РєРё РїРѕСЃР»Рµ СѓРІРµРґРѕРјР»РµРЅРёСЏ Pixie Рё РїСЂРёРјРµСЂРЅРѕ СЂР°Р· РІ 30 СЃРµРєСѓРЅРґ, РїРѕРєР° Spotify РѕС‚РєСЂС‹С‚. РўСЂРµРєРё РёР· РёСЃРєР»СЋС‡РµРЅРёР№ РїСЂРѕРїСѓСЃРєР°СЋС‚СЃСЏ. РћРіСЂР°РЅРёС‡РµРЅРёРµ Wi-Fi РґРµР№СЃС‚РІСѓРµС‚ С‚РѕР»СЊРєРѕ РЅР° РјР°СЃСЃРѕРІСѓСЋ Р·Р°РіСЂСѓР·РєСѓ."
     }
 
     var body: some View {
         List {
-            Section(header: Text("На устройстве"), footer: Text(
-                "Сохранённые замены остаются после очистки кеша. Для прослушивания без интернета сам трек должен быть доступен офлайн в Spotify."
+            Section(header: Text("РќР° СѓСЃС‚СЂРѕР№СЃС‚РІРµ"), footer: Text(
+                "РЎРѕС…СЂР°РЅС‘РЅРЅС‹Рµ Р·Р°РјРµРЅС‹ РѕСЃС‚Р°СЋС‚СЃСЏ РїРѕСЃР»Рµ РѕС‡РёСЃС‚РєРё РєРµС€Р°. Р”Р»СЏ РїСЂРѕСЃР»СѓС€РёРІР°РЅРёСЏ Р±РµР· РёРЅС‚РµСЂРЅРµС‚Р° СЃР°Рј С‚СЂРµРє РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ РґРѕСЃС‚СѓРїРµРЅ РѕС„Р»Р°Р№РЅ РІ Spotify."
             )) {
-                SettingsLabel(title: "Сохранённые замены", subtitle: status.running ? "Обновление…" : size,
+                SettingsLabel(title: "РЎРѕС…СЂР°РЅС‘РЅРЅС‹Рµ Р·Р°РјРµРЅС‹", subtitle: status.running ? "РћР±РЅРѕРІР»РµРЅРёРµвЂ¦" : size,
                               icon: "internaldrive.fill", color: .blue)
-                SettingsToggle(title: "Сохранять при прослушивании", subtitle: "После синхронизации, из кеша",
+                SettingsToggle(title: "РЎРѕС…СЂР°РЅСЏС‚СЊ РїСЂРё РїСЂРѕСЃР»СѓС€РёРІР°РЅРёРё", subtitle: "РџРѕСЃР»Рµ СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё, РёР· РєРµС€Р°",
                                icon: "waveform", color: EeveeTheme.accent,
                                isOn: Binding(get: { status.keepPlayed },
                                              set: { perform($0 ? EACKeepPlayedOn : EACKeepPlayedOff) }))
                     .disabled(!status.available || (!status.keepPlayed && !status.enabled))
                 Button { perform(EACSaveCurrent) } label: {
-                    SettingsLabel(title: status.currentSaved ? "Текущая замена сохранена" : "Сохранить текущую замену",
-                                  subtitle: status.currentSaved ? "На устройстве" : "Из кеша плеера",
+                    SettingsLabel(title: status.currentSaved ? "РўРµРєСѓС‰Р°СЏ Р·Р°РјРµРЅР° СЃРѕС…СЂР°РЅРµРЅР°" : "РЎРѕС…СЂР°РЅРёС‚СЊ С‚РµРєСѓС‰СѓСЋ Р·Р°РјРµРЅСѓ",
+                                  subtitle: status.currentSaved ? "РќР° СѓСЃС‚СЂРѕР№СЃС‚РІРµ" : "РР· РєРµС€Р° РїР»РµРµСЂР°",
                                   icon: status.currentSaved ? "checkmark.circle.fill" : "arrow.down.circle.fill",
                                   color: EeveeTheme.accent)
                 }
                 .disabled(currentID == nil || status.running)
             }
-            Section(header: Text("Загрузки Spotify"), footer: Text(libraryNote)) {
+            Section(header: Text("Р—Р°РіСЂСѓР·РєРё Spotify"), footer: Text(libraryNote)) {
                 if status.library || status.automatic {
-                    SettingsToggle(title: "Автосохранение загрузок", icon: "arrow.triangle.2.circlepath", color: .green,
+                    SettingsToggle(title: "РђРІС‚РѕСЃРѕС…СЂР°РЅРµРЅРёРµ Р·Р°РіСЂСѓР·РѕРє", icon: "arrow.triangle.2.circlepath", color: .green,
                                    isOn: Binding(get: { status.automatic },
                                                  set: { perform($0 ? EACAutoOn : EACAutoOff) }))
                         .disabled(!status.automatic && (!status.enabled || !status.available))
-                    SettingsToggle(title: "Только по Wi-Fi", icon: "wifi", color: .blue,
+                    SettingsToggle(title: "РўРѕР»СЊРєРѕ РїРѕ Wi-Fi", icon: "wifi", color: .blue,
                                    isOn: Binding(get: { status.wifiOnly },
                                                  set: { perform($0 ? EACWiFiOnly : EACAnyNetwork) }))
                         .disabled(status.running)
                 }
                 if status.running {
                     Button { perform(EACStopScan) } label: {
-                        SettingsLabel(title: "Остановить", icon: "stop.fill", color: .orange)
+                        SettingsLabel(title: "РћСЃС‚Р°РЅРѕРІРёС‚СЊ", icon: "stop.fill", color: .orange)
                     }
                 } else if status.bridge && !status.library {
                     Button { perform(EACCheckLibrary) } label: {
-                        SettingsLabel(title: "Проверить список Pixie", subtitle: "Без скачивания файлов",
+                        SettingsLabel(title: "РџСЂРѕРІРµСЂРёС‚СЊ СЃРїРёСЃРѕРє Pixie", subtitle: "Р‘РµР· СЃРєР°С‡РёРІР°РЅРёСЏ С„Р°Р№Р»РѕРІ",
                                       icon: "checkmark.circle", color: .blue)
                     }
                     .disabled(!status.available)
                 } else if status.library {
                     Button { perform(EACScanDownloads) } label: {
-                        SettingsLabel(title: "Скачать доступные замены", icon: "arrow.down.to.line", color: .blue)
+                        SettingsLabel(title: "РЎРєР°С‡Р°С‚СЊ РґРѕСЃС‚СѓРїРЅС‹Рµ Р·Р°РјРµРЅС‹", icon: "arrow.down.to.line", color: .blue)
                     }
                     .disabled(!status.enabled || !status.available)
                 }
@@ -224,21 +224,21 @@ private struct EACOfflineView: View {
                         if status.running {
                             ProgressView(value: Double(status.checked), total: Double(status.total))
                         }
-                        Text("Проверено \(status.checked) из \(status.total) · новых \(status.saved) · ошибок \(status.failed)")
+                        Text("РџСЂРѕРІРµСЂРµРЅРѕ \(status.checked) РёР· \(status.total) В· РЅРѕРІС‹С… \(status.saved) В· РѕС€РёР±РѕРє \(status.failed)")
                             .font(.footnote.monospacedDigit()).foregroundColor(.secondary)
                     }
                 }
             }
             Section {
                 Button { confirmClear = true } label: {
-                    SettingsLabel(title: "Удалить сохранённые замены", icon: "trash.fill", color: .red)
+                    SettingsLabel(title: "РЈРґР°Р»РёС‚СЊ СЃРѕС…СЂР°РЅС‘РЅРЅС‹Рµ Р·Р°РјРµРЅС‹", icon: "trash.fill", color: .red)
                 }
                 .disabled(!status.available)
                 .alert(isPresented: $confirmClear) {
-                    Alert(title: Text("Удалить сохранённые замены?"),
-                          message: Text("Автосохранение выключится. Загрузки Spotify и обычный кеш останутся."),
-                          primaryButton: .destructive(Text("Удалить")) { perform(EACClearSaved) },
-                          secondaryButton: .cancel(Text("Отмена")))
+                    Alert(title: Text("РЈРґР°Р»РёС‚СЊ СЃРѕС…СЂР°РЅС‘РЅРЅС‹Рµ Р·Р°РјРµРЅС‹?"),
+                          message: Text("РђРІС‚РѕСЃРѕС…СЂР°РЅРµРЅРёРµ РІС‹РєР»СЋС‡РёС‚СЃСЏ. Р—Р°РіСЂСѓР·РєРё Spotify Рё РѕР±С‹С‡РЅС‹Р№ РєРµС€ РѕСЃС‚Р°РЅСѓС‚СЃСЏ."),
+                          primaryButton: .destructive(Text("РЈРґР°Р»РёС‚СЊ")) { perform(EACClearSaved) },
+                          secondaryButton: .cancel(Text("РћС‚РјРµРЅР°")))
                 }
             }
             EACPlayerClearance()
@@ -267,7 +267,7 @@ private struct EACDownloadLabel: View {
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(white: 0.12)))
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Загрузка оригинала…")
+                Text("Р—Р°РіСЂСѓР·РєР° РѕСЂРёРіРёРЅР°Р»Р°вЂ¦")
                 if let detail {
                     Text(detail).font(.footnote.monospacedDigit()).foregroundColor(.secondary)
                 }
@@ -279,7 +279,7 @@ private struct EACDownloadLabel: View {
 }
 
 struct EACStatusView: View {
-    @State private var prefetch = "Проверка очереди…"
+    @State private var prefetch = "РџСЂРѕРІРµСЂРєР° РѕС‡РµСЂРµРґРёвЂ¦"
     @State private var status = EACStatus(catalogCount: 0, phase: EACWaiting)
     @State private var reading = false
     @State private var detail: String?
@@ -292,40 +292,40 @@ struct EACStatusView: View {
     @State private var usageEnabled = EACStatisticsEnabled()
     @State private var usageHost: String?
     @State private var checkingRelease = false
-    @State private var releaseMessage = "Релизы GitHub, включая беты"
+    @State private var releaseMessage = "Р РµР»РёР·С‹ GitHub, РІРєР»СЋС‡Р°СЏ Р±РµС‚С‹"
     @State private var available: EACRelease?
     private let updates = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
     private var display: (label: String, icon: String, color: Color) {
         if status.phase == EACConflict {
-            return ("Установлена старая версия EAC", "exclamationmark.triangle.fill", .orange)
+            return ("РЈСЃС‚Р°РЅРѕРІР»РµРЅР° СЃС‚Р°СЂР°СЏ РІРµСЂСЃРёСЏ EAC", "exclamationmark.triangle.fill", .orange)
         }
         if status.phase == EACSpotifyOnly {
-            return ("Только звук Spotify", "music.note", .secondary)
+            return ("РўРѕР»СЊРєРѕ Р·РІСѓРє Spotify", "music.note", .secondary)
         }
         if status.phase == EACExcluded {
-            return ("Трек в исключениях", "minus.circle", .secondary)
+            return ("РўСЂРµРє РІ РёСЃРєР»СЋС‡РµРЅРёСЏС…", "minus.circle", .secondary)
         }
         if status.phase == EACPaused {
-            return ("Пауза", "pause.fill", .secondary)
+            return ("РџР°СѓР·Р°", "pause.fill", .secondary)
         }
         if status.catalogCount < 0 {
-            return ("База недоступна", "exclamationmark.triangle.fill", .orange)
+            return ("Р‘Р°Р·Р° РЅРµРґРѕСЃС‚СѓРїРЅР°", "exclamationmark.triangle.fill", .orange)
         }
         if status.catalogCount == 0 {
-            return ("Загрузка базы…", "arrow.down.circle.fill", .blue)
+            return ("Р—Р°РіСЂСѓР·РєР° Р±Р°Р·С‹вЂ¦", "arrow.down.circle.fill", .blue)
         }
         switch status.phase {
-        case EACReplacing: return ("Подмена активна", "waveform", .green)
-        case EACSyncing: return ("Поиск совпадения звука", "waveform", .blue)
-        case EACDownloading: return ("Ожидание повтора", "clock.arrow.circlepath", .orange)
-        case EACDownloadFailed: return ("Ошибка загрузки оригинала", "exclamationmark.triangle.fill", .orange)
-        case EACDecodeFailed: return ("Не удалось прочитать аудио", "exclamationmark.triangle.fill", .orange)
-        case EACUnsupported: return ("Проверь скорость 1× и аудиовыход", "speaker.slash.fill", .orange)
-        case EACUnknownTrack: return ("Не удалось определить трек", "questionmark.circle", .secondary)
-        case EACMissing: return ("Нет точного совпадения", "music.note", .secondary)
-        case EACWaitingAudio: return ("Ожидание аудиосигнала", "speaker.wave.2.fill", .secondary)
-        default: return ("Ожидание данных плеера", "music.note", .secondary)
+        case EACReplacing: return ("РџРѕРґРјРµРЅР° Р°РєС‚РёРІРЅР°", "waveform", .green)
+        case EACSyncing: return ("РџРѕРёСЃРє СЃРѕРІРїР°РґРµРЅРёСЏ Р·РІСѓРєР°", "waveform", .blue)
+        case EACDownloading: return ("РћР¶РёРґР°РЅРёРµ РїРѕРІС‚РѕСЂР°", "clock.arrow.circlepath", .orange)
+        case EACDownloadFailed: return ("РћС€РёР±РєР° Р·Р°РіСЂСѓР·РєРё РѕСЂРёРіРёРЅР°Р»Р°", "exclamationmark.triangle.fill", .orange)
+        case EACDecodeFailed: return ("РќРµ СѓРґР°Р»РѕСЃСЊ РїСЂРѕС‡РёС‚Р°С‚СЊ Р°СѓРґРёРѕ", "exclamationmark.triangle.fill", .orange)
+        case EACUnsupported: return ("РџСЂРѕРІРµСЂСЊ СЃРєРѕСЂРѕСЃС‚СЊ 1Г— Рё Р°СѓРґРёРѕРІС‹С…РѕРґ", "speaker.slash.fill", .orange)
+        case EACUnknownTrack: return ("РќРµ СѓРґР°Р»РѕСЃСЊ РѕРїСЂРµРґРµР»РёС‚СЊ С‚СЂРµРє", "questionmark.circle", .secondary)
+        case EACMissing: return ("РќРµС‚ С‚РѕС‡РЅРѕРіРѕ СЃРѕРІРїР°РґРµРЅРёСЏ", "music.note", .secondary)
+        case EACWaitingAudio: return ("РћР¶РёРґР°РЅРёРµ Р°СѓРґРёРѕСЃРёРіРЅР°Р»Р°", "speaker.wave.2.fill", .secondary)
+        default: return ("РћР¶РёРґР°РЅРёРµ РґР°РЅРЅС‹С… РїР»РµРµСЂР°", "music.note", .secondary)
         }
     }
 
@@ -360,12 +360,12 @@ struct EACStatusView: View {
             refreshSourceStatus()
             switch result {
             case EACCatalogChecked:
-                catalogMessage = "Проверено в " + DateFormatter.localizedString(
+                catalogMessage = "РџСЂРѕРІРµСЂРµРЅРѕ РІ " + DateFormatter.localizedString(
                     from: Date(), dateStyle: .none, timeStyle: .short)
             case EACCatalogPartial:
-                catalogMessage = "Обновлено частично. Повторить"
+                catalogMessage = "РћР±РЅРѕРІР»РµРЅРѕ С‡Р°СЃС‚РёС‡РЅРѕ. РџРѕРІС‚РѕСЂРёС‚СЊ"
             default:
-                catalogMessage = "Не удалось обновить. Повторить"
+                catalogMessage = "РќРµ СѓРґР°Р»РѕСЃСЊ РѕР±РЅРѕРІРёС‚СЊ. РџРѕРІС‚РѕСЂРёС‚СЊ"
             }
             refresh()
         }
@@ -380,10 +380,10 @@ struct EACStatusView: View {
             switch result {
             case .available(let release):
                 available = release
-                releaseMessage = "Доступна версия \(release.version)"
-            case .current: releaseMessage = "Более новых релизов нет"
-            case .limited: releaseMessage = "Лимит GitHub. Повторить позже"
-            case .unavailable: releaseMessage = "Не удалось проверить. Повторить"
+                releaseMessage = "Р”РѕСЃС‚СѓРїРЅР° РІРµСЂСЃРёСЏ \(release.version)"
+            case .current: releaseMessage = "Р‘РѕР»РµРµ РЅРѕРІС‹С… СЂРµР»РёР·РѕРІ РЅРµС‚"
+            case .limited: releaseMessage = "Р›РёРјРёС‚ GitHub. РџРѕРІС‚РѕСЂРёС‚СЊ РїРѕР·Р¶Рµ"
+            case .unavailable: releaseMessage = "РќРµ СѓРґР°Р»РѕСЃСЊ РїСЂРѕРІРµСЂРёС‚СЊ. РџРѕРІС‚РѕСЂРёС‚СЊ"
             }
         }
     }
@@ -400,23 +400,23 @@ struct EACStatusView: View {
     }
 
     private var usageNote: String {
-        guard usageEnabled else { return "Счётчик выключен. Все функции AntiCensor доступны." }
-        guard sourceStatus != nil else { return "Загрузка настроек счётчика…" }
-        guard usageHost != nil else { return "Сервер не подключён, статистика пока не отправляется." }
-        return "При проверке каталога передаются версия мода и число дней с прошлой отметки, не чаще раза в день."
+        guard usageEnabled else { return "РЎС‡С‘С‚С‡РёРє РІС‹РєР»СЋС‡РµРЅ. Р’СЃРµ С„СѓРЅРєС†РёРё AntiCensor РґРѕСЃС‚СѓРїРЅС‹." }
+        guard sourceStatus != nil else { return "Р—Р°РіСЂСѓР·РєР° РЅР°СЃС‚СЂРѕРµРє СЃС‡С‘С‚С‡РёРєР°вЂ¦" }
+        guard usageHost != nil else { return "РЎРµСЂРІРµСЂ РЅРµ РїРѕРґРєР»СЋС‡С‘РЅ, СЃС‚Р°С‚РёСЃС‚РёРєР° РїРѕРєР° РЅРµ РѕС‚РїСЂР°РІР»СЏРµС‚СЃСЏ." }
+        return "РџСЂРё РїСЂРѕРІРµСЂРєРµ РєР°С‚Р°Р»РѕРіР° РїРµСЂРµРґР°СЋС‚СЃСЏ РІРµСЂСЃРёСЏ РјРѕРґР° Рё С‡РёСЃР»Рѕ РґРЅРµР№ СЃ РїСЂРѕС€Р»РѕР№ РѕС‚РјРµС‚РєРё, РЅРµ С‡Р°С‰Рµ СЂР°Р·Р° РІ РґРµРЅСЊ."
     }
 
     private var usageFooter: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Только для разработки AntiCensor. Счётчик помогает планировать обновления и оценивать нагрузку на каталог.")
+            Text("РўРѕР»СЊРєРѕ РґР»СЏ СЂР°Р·СЂР°Р±РѕС‚РєРё AntiCensor. РЎС‡С‘С‚С‡РёРє РїРѕРјРѕРіР°РµС‚ РїР»Р°РЅРёСЂРѕРІР°С‚СЊ РѕР±РЅРѕРІР»РµРЅРёСЏ Рё РѕС†РµРЅРёРІР°С‚СЊ РЅР°РіСЂСѓР·РєСѓ РЅР° РєР°С‚Р°Р»РѕРі.")
             Text(usageNote)
-            DisclosureGroup("Как работает счётчик") {
+            DisclosureGroup("РљР°Рє СЂР°Р±РѕС‚Р°РµС‚ СЃС‡С‘С‚С‡РёРє") {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Нагрузку оцениваем примерно, по числу активных установок. Счётчик не измеряет трафик. Сведения о версиях помогают понять, какие из них ещё нужно поддерживать.")
+                    Text("РќР°РіСЂСѓР·РєСѓ РѕС†РµРЅРёРІР°РµРј РїСЂРёРјРµСЂРЅРѕ, РїРѕ С‡РёСЃР»Сѓ Р°РєС‚РёРІРЅС‹С… СѓСЃС‚Р°РЅРѕРІРѕРє. РЎС‡С‘С‚С‡РёРє РЅРµ РёР·РјРµСЂСЏРµС‚ С‚СЂР°С„РёРє. РЎРІРµРґРµРЅРёСЏ Рѕ РІРµСЂСЃРёСЏС… РїРѕРјРѕРіР°СЋС‚ РїРѕРЅСЏС‚СЊ, РєР°РєРёРµ РёР· РЅРёС… РµС‰С‘ РЅСѓР¶РЅРѕ РїРѕРґРґРµСЂР¶РёРІР°С‚СЊ.")
                     if !usageEnabled || usageHost == nil {
-                        Text("Если счётчик включён и сервер подключён, при проверке каталога передаются версия мода и число дней с прошлой отметки, не чаще раза в день.")
+                        Text("Р•СЃР»Рё СЃС‡С‘С‚С‡РёРє РІРєР»СЋС‡С‘РЅ Рё СЃРµСЂРІРµСЂ РїРѕРґРєР»СЋС‡С‘РЅ, РїСЂРё РїСЂРѕРІРµСЂРєРµ РєР°С‚Р°Р»РѕРіР° РїРµСЂРµРґР°СЋС‚СЃСЏ РІРµСЂСЃРёСЏ РјРѕРґР° Рё С‡РёСЃР»Рѕ РґРЅРµР№ СЃ РїСЂРѕС€Р»РѕР№ РѕС‚РјРµС‚РєРё, РЅРµ С‡Р°С‰Рµ СЂР°Р·Р° РІ РґРµРЅСЊ.")
                     }
-                    Text("В статистику не входят аккаунт Spotify, ID устройства и история прослушивания. Cloudflare видит IP при подключении. Счётчик сохраняет только общие итоги.")
+                    Text("Р’ СЃС‚Р°С‚РёСЃС‚РёРєСѓ РЅРµ РІС…РѕРґСЏС‚ Р°РєРєР°СѓРЅС‚ Spotify, ID СѓСЃС‚СЂРѕР№СЃС‚РІР° Рё РёСЃС‚РѕСЂРёСЏ РїСЂРѕСЃР»СѓС€РёРІР°РЅРёСЏ. Cloudflare РІРёРґРёС‚ IP РїСЂРё РїРѕРґРєР»СЋС‡РµРЅРёРё. РЎС‡С‘С‚С‡РёРє СЃРѕС…СЂР°РЅСЏРµС‚ С‚РѕР»СЊРєРѕ РѕР±С‰РёРµ РёС‚РѕРіРё.")
                     if let host = usageHost {
                         Text(verbatim: host)
                     }
@@ -428,27 +428,27 @@ struct EACStatusView: View {
     }
 
     private var catalogLabel: String {
-        if status.catalogCount < 0 { return "Недоступен" }
-        if status.catalogCount == 0 { return "Загрузка…" }
-        return "Записей в базе · \(status.catalogCount)"
+        if status.catalogCount < 0 { return "РќРµРґРѕСЃС‚СѓРїРµРЅ" }
+        if status.catalogCount == 0 { return "Р—Р°РіСЂСѓР·РєР°вЂ¦" }
+        return "Р—Р°РїРёСЃРµР№ РІ Р±Р°Р·Рµ В· \(status.catalogCount)"
     }
 
     var body: some View {
         let item = display
-        let sourceStatus = self.sourceStatus ?? "Загрузка источников…"
+        let sourceStatus = self.sourceStatus ?? "Р—Р°РіСЂСѓР·РєР° РёСЃС‚РѕС‡РЅРёРєРѕРІвЂ¦"
         List {
-            Section(header: Text("Воспроизведение"), footer: Text(
-                "Серая E — отметка Spotify. Красная E означает, что найдена запись в каталоге. Зелёная E в мини-плеере появляется во время подмены."
+            Section(header: Text("Р’РѕСЃРїСЂРѕРёР·РІРµРґРµРЅРёРµ"), footer: Text(
+                "РЎРµСЂР°СЏ E вЂ” РѕС‚РјРµС‚РєР° Spotify. РљСЂР°СЃРЅР°СЏ E РѕР·РЅР°С‡Р°РµС‚, С‡С‚Рѕ РЅР°Р№РґРµРЅР° Р·Р°РїРёСЃСЊ РІ РєР°С‚Р°Р»РѕРіРµ. Р—РµР»С‘РЅР°СЏ E РІ РјРёРЅРё-РїР»РµРµСЂРµ РїРѕСЏРІР»СЏРµС‚СЃСЏ РІРѕ РІСЂРµРјСЏ РїРѕРґРјРµРЅС‹."
             )) {
-                SettingsToggle(title: "Автоподмена", subtitle: "Кроме исключений",
+                SettingsToggle(title: "РђРІС‚РѕРїРѕРґРјРµРЅР°", subtitle: "РљСЂРѕРјРµ РёСЃРєР»СЋС‡РµРЅРёР№",
                                icon: "waveform", color: EeveeTheme.accent, isOn: automatic)
                     .disabled(status.phase == EACConflict)
-                SettingsLink(title: "Исключения", subtitle: "Треки без подмены",
+                SettingsLink(title: "РСЃРєР»СЋС‡РµРЅРёСЏ", subtitle: "РўСЂРµРєРё Р±РµР· РїРѕРґРјРµРЅС‹",
                              icon: "minus.circle.fill", color: .red) {
                     EACExclusionsView()
                 }
                 .disabled(status.phase == EACConflict)
-                SettingsLink(title: "Офлайн-замены", subtitle: "Сохранение на устройстве",
+                SettingsLink(title: "РћС„Р»Р°Р№РЅ-Р·Р°РјРµРЅС‹", subtitle: "РЎРѕС…СЂР°РЅРµРЅРёРµ РЅР° СѓСЃС‚СЂРѕР№СЃС‚РІРµ",
                              icon: "arrow.down.circle.fill", color: .blue) {
                     EACOfflineView()
                 }
@@ -457,25 +457,25 @@ struct EACStatusView: View {
                     .disabled(status.phase == EACConflict)
             }
 
-            Section(header: Text("Состояние")) {
+            Section(header: Text("РЎРѕСЃС‚РѕСЏРЅРёРµ")) {
                 if status.phase == EACDownloading && signal >= 0 {
                     EACDownloadLabel(level: Int(signal), detail: detail)
                 } else {
                     SettingsLabel(title: item.label, subtitle: detail, icon: item.icon, color: item.color)
                 }
-                SettingsLabel(title: "Предзагрузка", subtitle: prefetch,
+                SettingsLabel(title: "РџСЂРµРґР·Р°РіСЂСѓР·РєР°", subtitle: prefetch,
                               icon: "text.line.first.and.arrowtriangle.forward", color: .blue)
                 EACCatalogMenu(subtitle: catalogLabel, sourceStatus: sourceStatus)
                 Button(action: checkCatalog) {
-                    SettingsLabel(title: "Обновить каталог",
-                                  subtitle: checkingCatalog ? "Загрузка источников…" : (catalogMessage ?? sourceStatus),
+                    SettingsLabel(title: "РћР±РЅРѕРІРёС‚СЊ РєР°С‚Р°Р»РѕРі",
+                                  subtitle: checkingCatalog ? "Р—Р°РіСЂСѓР·РєР° РёСЃС‚РѕС‡РЅРёРєРѕРІвЂ¦" : (catalogMessage ?? sourceStatus),
                                   icon: "arrow.triangle.2.circlepath", color: .blue)
                 }
                 .disabled(checkingCatalog || status.phase == EACConflict)
             }
 
-            Section(header: Text("Конфиденциальность"), footer: usageFooter) {
-                SettingsToggle(title: "Счётчик установок", subtitle: "Без данных о треках",
+            Section(header: Text("РљРѕРЅС„РёРґРµРЅС†РёР°Р»СЊРЅРѕСЃС‚СЊ"), footer: usageFooter) {
+                SettingsToggle(title: "РЎС‡С‘С‚С‡РёРє СѓСЃС‚Р°РЅРѕРІРѕРє", subtitle: "Р‘РµР· РґР°РЅРЅС‹С… Рѕ С‚СЂРµРєР°С…",
                                icon: "chart.bar.fill", color: .blue,
                                isOn: Binding(get: { usageEnabled }, set: { enabled in
                                    EACSetStatisticsEnabled(enabled)
@@ -483,40 +483,40 @@ struct EACStatusView: View {
                                }))
             }
 
-            Section(header: Text("О проекте")) {
+            Section(header: Text("Рћ РїСЂРѕРµРєС‚Рµ")) {
                 Button(action: checkRelease) {
-                    SettingsLabel(title: "Проверить обновления",
-                                  subtitle: checkingRelease ? "Проверка GitHub…" : releaseMessage,
+                    SettingsLabel(title: "РџСЂРѕРІРµСЂРёС‚СЊ РѕР±РЅРѕРІР»РµРЅРёСЏ",
+                                  subtitle: checkingRelease ? "РџСЂРѕРІРµСЂРєР° GitHubвЂ¦" : releaseMessage,
                                   icon: "arrow.down.circle.fill", color: EeveeTheme.accent)
                 }
                 .disabled(checkingRelease)
                 if let release = available, let url = release.url {
                     Link(destination: url) {
-                        SettingsLabel(title: "Открыть релиз \(release.version)",
+                        SettingsLabel(title: "РћС‚РєСЂС‹С‚СЊ СЂРµР»РёР· \(release.version)",
                                       icon: "tag.fill", color: .orange, chevron: true)
                     }
                 }
                 if let telegram = URL(string: "https://t.me/EeveeAntiCensor") {
                     Link(destination: telegram) {
-                        SettingsLabel(title: "Telegram", subtitle: "Сборки и новости",
+                        SettingsLabel(title: "Telegram", subtitle: "РЎР±РѕСЂРєРё Рё РЅРѕРІРѕСЃС‚Рё",
                                       icon: "paperplane.fill", color: .blue, chevron: true)
                     }
-                    .accessibilityHint("Открыть канал EeveeAntiCensor")
+                    .accessibilityHint("РћС‚РєСЂС‹С‚СЊ РєР°РЅР°Р» EeveeAntiCensor")
                 }
                 if let chat = URL(string: "https://t.me/EeveeAntiCensorChat") {
                     Link(destination: chat) {
-                        SettingsLabel(title: "Ошибки и предложения", subtitle: "Чат проекта в Telegram",
+                        SettingsLabel(title: "РћС€РёР±РєРё Рё РїСЂРµРґР»РѕР¶РµРЅРёСЏ", subtitle: "Р§Р°С‚ РїСЂРѕРµРєС‚Р° РІ Telegram",
                                       icon: "bubble.left.and.bubble.right.fill", color: .purple, chevron: true)
                     }
-                    .accessibilityHint("Открыть чат в Telegram, чтобы сообщить об ошибке или предложить улучшение")
+                    .accessibilityHint("РћС‚РєСЂС‹С‚СЊ С‡Р°С‚ РІ Telegram, С‡С‚РѕР±С‹ СЃРѕРѕР±С‰РёС‚СЊ РѕР± РѕС€РёР±РєРµ РёР»Рё РїСЂРµРґР»РѕР¶РёС‚СЊ СѓР»СѓС‡С€РµРЅРёРµ")
                 }
                 if let repository = URL(string: EACRelease.repository) {
                     Link(destination: repository) {
-                        SettingsLabel(title: "EeveeAntiCensor на GitHub", subtitle: "Версия \(Self.version)",
+                        SettingsLabel(title: "EeveeAntiCensor РЅР° GitHub", subtitle: "Р’РµСЂСЃРёСЏ \(Self.version)",
                                       icon: "arrow.up.right.square",
                                       color: EeveeTheme.accent, chevron: true)
                     }
-                    .accessibilityHint("Открыть репозиторий проекта")
+                    .accessibilityHint("РћС‚РєСЂС‹С‚СЊ СЂРµРїРѕР·РёС‚РѕСЂРёР№ РїСЂРѕРµРєС‚Р°")
                 }
             }
             EACPlayerClearance()
@@ -536,7 +536,7 @@ private struct EACExclusion: Identifiable {
         guard let key = row["id"] else { return nil }
         id = key
         let name = row["title"] ?? ""
-        title = name.isEmpty ? "Трек Spotify" : name
+        title = name.isEmpty ? "РўСЂРµРє Spotify" : name
         artist = name.isEmpty ? key : (row["artist"] ?? "")
     }
 }
@@ -570,7 +570,7 @@ private struct EACExclusionsView: View {
     private var controls: some View {
         HStack {
             if editing {
-                Button(selected.count == tracks.count ? "Снять выделение" : "Выделить все") {
+                Button(selected.count == tracks.count ? "РЎРЅСЏС‚СЊ РІС‹РґРµР»РµРЅРёРµ" : "Р’С‹РґРµР»РёС‚СЊ РІСЃРµ") {
                     if selected.count == tracks.count {
                         selected.removeAll()
                     } else {
@@ -578,10 +578,10 @@ private struct EACExclusionsView: View {
                     }
                 }
             } else {
-                Text("Треков · \(tracks.count)").foregroundColor(.secondary)
+                Text("РўСЂРµРєРѕРІ В· \(tracks.count)").foregroundColor(.secondary)
             }
             Spacer()
-            Button(editing ? "Готово" : "Изменить") {
+            Button(editing ? "Р“РѕС‚РѕРІРѕ" : "РР·РјРµРЅРёС‚СЊ") {
                 selected.removeAll()
                 editing.toggle()
             }
@@ -614,7 +614,7 @@ private struct EACExclusionsView: View {
             }
             .contentShape(Rectangle())
         }
-        .accessibilityValue(Text(checked ? "Выбрано" : "Не выбрано"))
+        .accessibilityValue(Text(checked ? "Р’С‹Р±СЂР°РЅРѕ" : "РќРµ РІС‹Р±СЂР°РЅРѕ"))
     }
 
     var body: some View {
@@ -622,18 +622,18 @@ private struct EACExclusionsView: View {
             if !loaded {
                 ProgressView()
             } else if tracks.isEmpty {
-                SettingsLabel(title: "Нет исключений", subtitle: "Добавление через меню на обложке",
+                SettingsLabel(title: "РќРµС‚ РёСЃРєР»СЋС‡РµРЅРёР№", subtitle: "Р”РѕР±Р°РІР»РµРЅРёРµ С‡РµСЂРµР· РјРµРЅСЋ РЅР° РѕР±Р»РѕР¶РєРµ",
                               icon: "music.note", color: EeveeTheme.accent)
             } else {
                 Section {
                     controls
                     if editing {
-                        Button("Удалить из исключений (\(selected.count))") { confirming = true }
+                        Button("РЈРґР°Р»РёС‚СЊ РёР· РёСЃРєР»СЋС‡РµРЅРёР№ (\(selected.count))") { confirming = true }
                             .foregroundColor(selected.isEmpty ? Color.secondary : .red)
                             .disabled(selected.isEmpty)
                     }
                 }
-                Section(footer: Text("Удаление из исключений снова разрешает автоподмену. Треки останутся в медиатеке Spotify.")) {
+                Section(footer: Text("РЈРґР°Р»РµРЅРёРµ РёР· РёСЃРєР»СЋС‡РµРЅРёР№ СЃРЅРѕРІР° СЂР°Р·СЂРµС€Р°РµС‚ Р°РІС‚РѕРїРѕРґРјРµРЅСѓ. РўСЂРµРєРё РѕСЃС‚Р°РЅСѓС‚СЃСЏ РІ РјРµРґРёР°С‚РµРєРµ Spotify.")) {
                     if editing {
                         ForEach(tracks) { track in selectableRow(track) }
                     } else {
@@ -649,10 +649,11 @@ private struct EACExclusionsView: View {
         .eeveeSettingsStyle()
         .onAppear(perform: refresh)
         .alert(isPresented: $confirming) {
-            Alert(title: Text("Убрать из исключений?"),
-                  message: Text("Выбрано треков — \(selected.count)."),
-                  primaryButton: .destructive(Text("Удалить")) { remove(selected) },
-                  secondaryButton: .cancel(Text("Отмена")))
+            Alert(title: Text("РЈР±СЂР°С‚СЊ РёР· РёСЃРєР»СЋС‡РµРЅРёР№?"),
+                  message: Text("Р’С‹Р±СЂР°РЅРѕ С‚СЂРµРєРѕРІ вЂ” \(selected.count)."),
+                  primaryButton: .destructive(Text("РЈРґР°Р»РёС‚СЊ")) { remove(selected) },
+                  secondaryButton: .cancel(Text("РћС‚РјРµРЅР°")))
         }
     }
 }
+
