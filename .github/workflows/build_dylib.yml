@@ -1,0 +1,59 @@
+﻿name: Build Cencers Dylib and Patch IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          brew install make dpkg ldid
+
+      - name: Build EeveeAntiCensor deb (without clean IPA check)
+        run: |
+          set -euo pipefail
+          BUILD="$RUNNER_TEMP/build"
+          EAC_REQUIRE_PIXIE=1 bash scripts/macos_package.sh "$BUILD"
+          VERSION=$(cat VERSION)
+          DEB="$BUILD/verified/EeveeAntiCensor-${VERSION}.deb"
+          mkdir -p extract
+          dpkg-deb -x "$DEB" extract
+          test -s extract/var/jb/Library/MobileSubstrate/DynamicLibraries/EeveeSpotify.dylib
+
+      - name: Download base patched IPA
+        run: |
+          set -euo pipefail
+          curl -fL -o base.zip "https://github.com/N1ZElER/Cencers/releases/download/eac-base/Patched_EeveeAntiCensor-1.0.0.zip"
+          mkdir -p base
+          unzip -q base.zip -d base
+          # Если внутри архива лежит .ipa, распакуем и его
+          IPA_INSIDE=$(find base -maxdepth 2 -name "*.ipa" | head -n 1 || true)
+          if [ -n "$IPA_INSIDE" ]; then
+            unzip -q "$IPA_INSIDE" -d base
+          fi
+          test -d base/Payload/Spotify.app/Frameworks
+
+      - name: Replace EeveeSpotify.dylib in IPA
+        run: |
+          set -euo pipefail
+          cp extract/var/jb/Library/MobileSubstrate/DynamicLibraries/EeveeSpotify.dylib \
+             base/Payload/Spotify.app/Frameworks/EeveeSpotify.dylib
+          cd base
+          zip -qry ../Cencers_Spotify_Patched.ipa Payload
+          cd ..
+          ls -lh Cencers_Spotify_Patched.ipa
+
+      - name: Upload patched IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cencers-Spotify-Patched
+          path: Cencers_Spotify_Patched.ipa

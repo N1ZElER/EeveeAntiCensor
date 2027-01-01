@@ -1,4 +1,4 @@
-#import "EACCatalogFeed.h"
+﻿#import "EACCatalogFeed.h"
 #import "EACSources.h"
 
 static id json(NSData *data) {
@@ -72,3 +72,4 @@ void EACFetchPair(NSDictionary *plan, NSString *group, EACDocReader read,
                   EACPairValidator valid, EACPairResult done) {
     fetch(EACMetadataRoots(plan, group), 0, group, read, valid, done);
 }
+

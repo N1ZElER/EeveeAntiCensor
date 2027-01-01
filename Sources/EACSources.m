@@ -1,10 +1,10 @@
-#import "EACSources.h"
+﻿#import "EACSources.h"
 #import "EACStorage.h"
 #include <math.h>
 #include <string.h>
 
 NSString *EACCatalogRoot(void) {
-    return @"https://raw.githubusercontent.com/Roylax1337/EeveeAntiCensor/refs/heads/main/catalog";
+    return @"https://raw.githubusercontent.com/N1ZElER/EeveeAntiCensor/refs/heads/main/catalog";
 }
 
 NSString *EACSourceHint(void) {
@@ -167,3 +167,4 @@ NSArray *EACSnapshotPair(id snapshot, NSString *group) {
     if (![pair isKindOfClass:NSArray.class] || pair.count != 2) return nil;
     return pair;
 }
+
