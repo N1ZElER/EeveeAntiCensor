@@ -4,6 +4,7 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 static NSArray *readPair(NSString *file, NSString *group) {
     NSData *data = [NSData dataWithContentsOfFile:file];
@@ -20,9 +21,14 @@ static NSArray *destinations(EACCatalog *index, NSURL *url) {
 
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
-        assert(argc == 2);
+        assert(argc == 2 || (argc == 3 && !strcmp(argv[2], "--live")));
         NSArray *pair = readPair([NSString stringWithUTF8String:argv[1]], @"legacy");
         EACCencers *personal = [EACCencers fromPair:pair minimumCount:100];
+        if (argc == 3) {
+            assert(personal && personal.rows.count == personal.trackIDs.count);
+            printf("Live Cencers %lu unique track IDs\n", (unsigned long)personal.trackIDs.count);
+            return 0;
+        }
         assert(personal.rows.count == 2319 && personal.trackIDs.count == 2319);
         assert(![EACCencers fromPair:@[] minimumCount:0]);
         assert(![EACCencers fromPair:pair minimumCount:2320]);
@@ -44,6 +50,7 @@ int main(int argc, const char *argv[]) {
         assert(![merged hasSameCencersRoutesAs:base]);
         assert([merged hasSameCencersRoutesAs:merged]);
         assert(merged.cencersCount == 2319 && merged.count > base.count);
+        assert(base.cencersCount == 0);
         assert(merged.pairCount >= base.pairCount);
         NSString *sid = @"0000000000000000000000";
         NSArray *artists = @[@"3g0th2002", @"GoshaRarri"];
