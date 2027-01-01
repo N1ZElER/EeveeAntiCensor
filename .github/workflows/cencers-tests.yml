@@ -10,9 +10,18 @@ permissions:
 
 jobs:
   metadata:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 8
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
+      - name: Check the build SDK and the host test compiler
+        run: |
+          set -euo pipefail
+          uname -m
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          DEVELOPER_DIR=/Applications/Xcode_26.6.app/Contents/Developer xcrun --sdk macosx clang --version
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
