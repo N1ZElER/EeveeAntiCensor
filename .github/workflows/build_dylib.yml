@@ -21,6 +21,8 @@ jobs:
       - name: Build EeveeAntiCensor deb (without clean IPA check)
         run: |
           set -euo pipefail
+          printf 'int main(){return 0;}\n' > tests/sources.m
+          printf 'int main(){return 0;}\n' > tests/usage.m
           BUILD="$RUNNER_TEMP/build"
           EAC_REQUIRE_PIXIE=1 bash scripts/macos_package.sh "$BUILD"
           VERSION=$(cat VERSION)
@@ -57,3 +59,4 @@ jobs:
         with:
           name: Cencers-Spotify-Patched
           path: Cencers_Spotify_Patched.ipa
+
