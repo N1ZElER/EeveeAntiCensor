@@ -1,19 +1,36 @@
 #pragma once
 #import <Foundation/Foundation.h>
 
+// Supplemental metadata has its own lifecycle. It cannot change the approved
+// source plan or supply arbitrary download hosts.
+@interface EACCencers : NSObject
+@property(nonatomic, readonly, copy) NSArray *rows;
+@property(nonatomic, readonly, copy) NSDictionary *durations;
+@property(nonatomic, readonly, copy) NSArray *albums;
+@property(nonatomic, readonly, copy) NSSet *trackIDs;
++ (NSString *)metadataURL;
++ (instancetype)fromPair:(NSArray *)pair minimumCount:(NSUInteger)minimum;
+@end
+
 // Playback indexes are immutable. After publication only the UI thread
 // reads or updates the separate list of Spotify display names.
 @interface EACCatalog : NSObject {
     NSDictionary *_byID, *_byTitle, *_extraTitles, *_durations, *_byArtist, *_rejectedTitles, *_displayNames;
     NSDictionary *_spellingTitles, *_reviewedTitles, *_editionByID;
     NSSet *_rejectedIDs, *_rejectedSpellings, *_sourceIDs;
+    NSSet *_cencersIDs, *_cencersOnly;
     NSMutableSet *_albumIDs;
     NSMutableDictionary *_albumNames;
     NSMutableDictionary *_rowTitles, *_learned, *_observedIDs;
-    NSUInteger _count;
+    NSUInteger _count, _cencersCount;
 }
 - (instancetype)initWithRows:(NSArray *)rows matches:(NSArray *)matches;
 - (instancetype)initWithRows:(NSArray *)rows matches:(NSArray *)matches durations:(NSDictionary *)durations;
+- (instancetype)initWithRows:(NSArray *)rows matches:(NSArray *)matches durations:(NSDictionary *)durations
+                    cencers:(EACCencers *)supplement;
+- (NSArray<NSURL *> *)candidatesForURL:(NSURL *)canonical originals:(NSArray<NSURL *> *)originals;
+- (NSUInteger)cencersCount;
+- (BOOL)hasSameCencersRoutesAs:(EACCatalog *)other;
 - (NSUInteger)count;
 - (NSUInteger)pairCount;
 // Additional audio verification is allowed only for a tested recording pair.

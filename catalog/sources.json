@@ -1,29 +1,27 @@
-﻿{
-    "schema":  1,
-    "revision":  999,
-    "checkMinutes":  30,
-    "refreshHours":  12,
-    "metadata":  {
-                     "spotify":  [
-                                     "upstream",
-                                     "https://eeveemod.duckdns.org/catalog/spotify.json",
-                                     "backup"
-                                 ],
-                     "legacy":  [
-                                    "https://raw.githubusercontent.com/N1ZElER/Cencers/refs/heads/eac-data/catalog/legacy.json"
-                                ],
-                     "community":  [
-                                       "upstream",
-                                       "https://eeveemod.duckdns.org/catalog/community.json",
-                                       "backup"
-                                   ]
-                 },
-    "audio":  {
-                  "legacy":  [
-                                 "https://raw.githubusercontent.com/N1ZElER/Cencers/refs/heads/eac-data/tracks"
-                             ],
-                  "community":  [
-                                    "https://raw.githubusercontent.com/N1ZElER/Cencers/refs/heads/eac-data/tracks"
-                                ]
-              }
+{
+  "schema": 1,
+  "revision": 3,
+  "checkMinutes": 30,
+  "refreshHours": 12,
+  "metadata": {
+    "spotify": [
+      "upstream",
+      "https://eeveemod.duckdns.org/catalog/spotify.json",
+      "backup"
+    ],
+    "legacy": [
+      "upstream",
+      "https://eeveemod.duckdns.org/catalog/legacy.json",
+      "backup"
+    ],
+    "community": [
+      "upstream",
+      "https://eeveemod.duckdns.org/catalog/community.json",
+      "backup"
+    ]
+  },
+  "audio": {
+    "legacy": ["upstream"],
+    "community": ["upstream"]
+  }
 }

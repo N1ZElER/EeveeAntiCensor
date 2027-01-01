@@ -387,11 +387,16 @@ static void attemptAudio(EACTransfer *transfer, NSArray<NSURL *> *targets, NSUIn
     [transfer.task resume];
 }
 
+static NSArray<NSURL *> *catalogCandidates(EACCatalog *index, NSDictionary *plan, NSURL *url) {
+    NSArray *originals = EACAudioCandidates(plan, url);
+    return index ? [index candidatesForURL:url originals:originals] : originals;
+}
+
 static void requestAudio(EACTransfer *transfer, NSURL *url, float priority, BOOL wifiOnly, EACAudioResult done) {
     NSArray *targets = transfer.repaired ? transfer.untried : nil;
     transfer.untried = nil;
-    if (!targets.count) targets = EACMirrorOrder(EACAudioCandidates(audioPlan, url), deferredAudio,
-                                                  NSProcessInfo.processInfo.systemUptime);
+    if (!targets.count) targets = EACMirrorOrder(catalogCandidates(catalog, audioPlan, url), deferredAudio,
+                                                 NSProcessInfo.processInfo.systemUptime);
     if (!targets.count) {
         NSUInteger token = ++transfer.attempt;
         dispatch_async(work, ^{
@@ -602,13 +607,14 @@ static void publish(EACCatalog *index, NSDictionary *plan) {
     dispatch_async(work, ^{
         NSDictionary *old = audioPlan;
         audioPlan = plan;
-        if (old && ![(old[@"audio"] ?: @{}) isEqual:(plan[@"audio"] ?: @{})]) {
+        BOOL routesChanged = index && ![index hasSameCencersRoutesAs:catalog];
+        if (old && (routesChanged || ![(old[@"audio"] ?: @{}) isEqual:(plan[@"audio"] ?: @{})])) {
             [deferredAudio removeAllObjects];
             EACOfflineYield();
             // Restart failed or pending requests only when their actual
             // destinations changed. Do not disturb audio already installed.
             for (NSURL *url in transfers.allKeys) {
-                if ([EACAudioCandidates(old, url) isEqual:EACAudioCandidates(plan, url)]) continue;
+                if ([catalogCandidates(catalog, old, url) isEqual:catalogCandidates(index ?: catalog, plan, url)]) continue;
                 [transfers[url] cancel];
                 [transfers removeObjectForKey:url];
             }
@@ -631,10 +637,14 @@ static void publish(EACCatalog *index, NSDictionary *plan) {
 // Only the indexing queue touches this list. Manual requests join an
 // in-flight launch refresh instead of racing it for the same cache file.
 static NSMutableArray<EACCatalogCompletion> *catalogWaiters;
+static EACCencers *cencers;
+static NSString *cencersDetail;
+static BOOL cencersFailed;
 
 static void scheduleCatalogCheck(BOOL retry);
 
 static void finishCatalog(EACCatalogResult result) {
+    if (cencersFailed && result == EACCatalogChecked) result = EACCatalogPartial;
     scheduleCatalogCheck(result != EACCatalogChecked);
     NSArray *callbacks = catalogWaiters;
     catalogWaiters = nil;
@@ -738,6 +748,64 @@ static EACDocReader readConfig = ^(NSString *path, NSUInteger limit, EACDataResu
     readDocument(path, limit, done);
 };
 
+// The signed source plan still governs the original three groups. Keep
+// Cencers outside that cache and all of its count / revision comparisons.
+static NSURL *cencersFile(void) {
+    return [folder URLByAppendingPathComponent:@"cencers-v1.json"];
+}
+
+static EACCencers *parseCencers(NSData *data) {
+    if (!data.length || data.length > 4000000) return nil;
+    NSArray *pair = EACSnapshotPair(parseJSON(data), @"legacy");
+    return [EACCencers fromPair:pair minimumCount:MAX(100UL, cencers.rows.count * 4 / 5)];
+}
+
+static void checkCatalogFeeds(BOOL checkPersonal, void (^ready)(NSDictionary *, BOOL, BOOL)) {
+    __block NSDictionary *next = nil;
+    __block BOOL trusted = NO, changed = NO;
+    dispatch_group_t group = dispatch_group_create();
+    dispatch_group_enter(group);
+    EACCheckSources(sources, readConfig, ^(NSDictionary *plan, BOOL verified) {
+        next = plan;
+        trusted = verified;
+        dispatch_group_leave(group);
+    });
+    if (checkPersonal) {
+        cencersDetail = @"обновление…";
+        dispatch_group_enter(group);
+        readDocument([EACCencers metadataURL], 4000000, ^(NSData *data) {
+            EACCencers *candidate = parseCencers(data);
+            if (candidate) {
+                changed = ![candidate.rows isEqual:cencers.rows] ||
+                          ![candidate.durations isEqual:cencers.durations] ||
+                          ![candidate.albums isEqual:cencers.albums];
+                if (changed) cencers = candidate;
+                cencersFailed = (changed || cencersFailed) && ![data writeToURL:cencersFile() atomically:YES];
+                cencersDetail = cencersFailed ? @"без сохранения" : nil;
+            } else {
+                cencersFailed = YES;
+                cencersDetail = cencers ? @"кэш" : (data ? @"неверные данные" : @"нет связи");
+            }
+            dispatch_group_leave(group);
+        });
+    }
+    dispatch_group_notify(group, indexing, ^{ ready(next, trusted, changed); });
+}
+
+static void publishCatalog(EACCatalog *base, NSDictionary *plan, NSArray *rows, NSArray *matches,
+                           NSDictionary *durations, NSArray *albums) {
+    if (!cencers) { publish(base, plan); return; }
+    EACCatalog *merged = [[EACCatalog alloc] initWithRows:rows matches:matches durations:durations cencers:cencers];
+    [merged importAlbums:albums];
+    publish(merged, plan);
+}
+
+static void publishSnapshot(EACCatalog *base, NSDictionary *cache) {
+    NSArray *rows = [asList(cache[@"rows"]) arrayByAddingObjectsFromArray:asList(cache[@"extras"])];
+    NSDictionary *lengths = [cache[@"durations"] isKindOfClass:NSDictionary.class] ? cache[@"durations"] : @{};
+    publishCatalog(base, sources, rows, asList(cache[@"matches"]), lengths, asList(cache[@"albums"]));
+}
+
 static BOOL saveIndex(NSURL *file, NSArray *rows, NSArray *matches, NSArray *extras,
                       NSDictionary *durations, NSArray *albums, BOOL complete, NSDictionary *plan,
                       NSDictionary *counts, BOOL reserve) {
@@ -768,7 +836,7 @@ static void refresh(NSURL *file, NSDictionary *cache, EACCatalog *local, NSDicti
             index.pairCount < MAX(100UL, local.pairCount * 4 / 5)) return NO;
         // A slow secondary feed must not block first use of the trusted ID table.
         if (!publishedLocal && !change) {
-            publish(index, plan);
+            publishCatalog(index, plan, [first arrayByAddingObjectsFromArray:oldExtras], second, oldDurations, oldAlbums);
             publishedLocal = YES;
         }
         return YES;
@@ -867,7 +935,7 @@ static void refresh(NSURL *file, NSDictionary *cache, EACCatalog *local, NSDicti
         sources = plan;
         if (!publishedLocal || ![freshRows isEqual:rows] || ![freshMatches isEqual:matches] ||
             ![extra isEqual:oldExtras] || ![durations isEqual:oldDurations] || ![albums isEqual:oldAlbums]) {
-            publish(fresh, plan);
+            publishCatalog(fresh, plan, [freshRows arrayByAddingObjectsFromArray:extra], freshMatches, durations, albums);
             publishedLocal = YES;
         } else if (change) {
             publish(nil, plan);
@@ -920,8 +988,12 @@ static void loadCatalog(EACCatalogCompletion manual) {
         // behavior is identical to v2. Never replace custom owner routes.
         if (!sources[@"audio"] && EACOnlyAudioChanged(sources, defaults)) sources = defaults;
     }
+    if (!cencers) {
+        cencers = parseCencers([NSData dataWithContentsOfURL:cencersFile()]);
+        if (cencers) cencersDetail = @"кэш";
+    }
     if (local.count) {
-        publish(local, sources);
+        publishSnapshot(local, initial);
         publishedLocal = YES;
         double age = NSDate.date.timeIntervalSince1970 - [EACNumber(initial, @"updated") doubleValue];
         double lifetime = [sources[@"refreshHours"] doubleValue] * 3600;
@@ -930,8 +1002,14 @@ static void loadCatalog(EACCatalogCompletion manual) {
             nextCatalogCheck = checkedAt + lifetime - age;
         catalogDetail = [initial[@"reserve"] boolValue] ? @"Резервная база" : @"Сохранённая база";
     }
-    EACCheckSources(sources, readConfig, ^(NSDictionary *plan, BOOL verified) {
+    BOOL checkPersonal = manual || !cencers || cencersFailed || nextCatalogCheck <= checkedAt;
+    checkCatalogFeeds(checkPersonal, ^(NSDictionary *plan, BOOL verified, BOOL changed) {
         NSDictionary *cache = initial;
+        if (changed && publishedLocal) {
+            cache = cache ?: snapshot();
+            if (asList(cache[@"rows"]).count || asList(cache[@"extras"]).count)
+                publishSnapshot(nil, cache);
+        }
         if (verified && publishedLocal && EACOnlyAudioChanged(sources, plan)) {
             // A storage outage may also affect the metadata hosts. An
             // owner-approved audio-only edit needs no new metadata. Keep
@@ -1235,9 +1313,14 @@ void EACReadCatalogSource(void (^completion)(NSString *, NSString *)) {
             dispatch_async(dispatch_get_main_queue(), ^{ completion(@"Каталог недоступен", nil); });
             return;
         }
+        NSUInteger personalCount = catalog.cencersCount;
         dispatch_async(indexing, ^{
-            NSString *summary = [NSString stringWithFormat:@"%@ · v%lu · %@ ч",
+            NSString *primary = [NSString stringWithFormat:@"%@ · v%lu · %@ ч",
                 catalogDetail ?: @"Загрузка источников", (unsigned long)EACSourceRevision(sources), sources[@"refreshHours"]];
+            NSString *personal = personalCount ? [NSString stringWithFormat:@"%lu", (unsigned long)personalCount] : @"";
+            if (cencersDetail.length)
+                personal = personal.length ? [personal stringByAppendingFormat:@" · %@", cencersDetail] : cencersDetail;
+            NSString *summary = [NSString stringWithFormat:@"Cencers · %@\n%@", personal.length ? personal : @"ожидание", primary];
             NSString *host = EACStatisticsHost(sources);
             dispatch_async(dispatch_get_main_queue(), ^{ completion(summary, host); });
         });

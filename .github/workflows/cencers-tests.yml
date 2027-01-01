@@ -1,0 +1,38 @@
+name: Cencers catalog tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/cencers-catalog]
+
+permissions:
+  contents: read
+
+jobs:
+  metadata:
+    runs-on: macos-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check Swift syntax and run existing catalog tests
+        run: |
+          set -euo pipefail
+          xcrun swiftc -frontend -parse Sources/EACStatusView.swift
+          cc=(xcrun --sdk macosx clang -O2 -fobjc-arc -fblocks -framework Foundation -I Sources)
+          "${cc[@]}" Sources/EACCatalog.m tests/catalog.m -o "$RUNNER_TEMP/catalog"
+          "$RUNNER_TEMP/catalog"
+          "${cc[@]}" Sources/EACSources.m Sources/EACCatalogFeed.m tests/sources.m -o "$RUNNER_TEMP/sources"
+          "$RUNNER_TEMP/sources"
+      - name: Test the actual Cencers metadata against all three backup catalogs
+        run: |
+          set -euo pipefail
+          # This fixture is immutable. The client itself follows eac-data.
+          file="$RUNNER_TEMP/cencers.json"
+          curl --fail --silent --show-error --retry 2 --max-time 30 --max-filesize 4000000 \
+            https://raw.githubusercontent.com/N1ZElER/Cencers/0e296f19262df98cd5901073b2cdb5ca403758cd/catalog/legacy.json -o "$file"
+          echo "2c7e9e4a44d461d0782b1b46dd1cbb4af8db6355b490aeceb8846773f3e5b6f7  $file" | shasum -a 256 -c -
+          xcrun --sdk macosx clang -O2 -fobjc-arc -fblocks -framework Foundation -I Sources \
+            Sources/EACCatalog.m Sources/EACSources.m tests/cencers.m -o "$RUNNER_TEMP/cencers"
+          "$RUNNER_TEMP/cencers" "$file"

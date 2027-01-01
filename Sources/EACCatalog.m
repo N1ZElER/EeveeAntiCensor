@@ -249,7 +249,87 @@ static NSCharacterSet *rowControls(void) {
         @"\u00ad\u200b\u200e\u200f\u2060\u2066\u2067\u2068\u2069\ufeff\ufffc"];
 }
 
+static NSString *const cencersRoot = @"https://raw.githubusercontent.com/N1ZElER/Cencers/refs/heads/eac-data";
+
+@implementation EACCencers
++ (NSString *)metadataURL {
+    return [cencersRoot stringByAppendingString:@"/catalog/legacy.json"];
+}
+
++ (instancetype)fromPair:(NSArray *)pair minimumCount:(NSUInteger)minimum {
+    if (array(pair).count != 2 || ![pair.firstObject isKindOfClass:NSString.class] ||
+        ![pair.lastObject isKindOfClass:NSDictionary.class]) return nil;
+    NSMutableDictionary *lengths = [NSMutableDictionary dictionary];
+    NSArray *rows = EACCommunityRows(pair.firstObject, pair.lastObject, YES, lengths);
+    if (!rows.count || rows.count < minimum) return nil;
+    NSMutableSet *keys = [NSMutableSet set];
+    for (NSDictionary *row in rows) {
+        NSString *key = [row objectForKey:@"id"];
+        if (!EACValidAudioLink(key, [row objectForKey:@"url"]) || [keys containsObject:key]) return nil;
+        [keys addObject:key];
+    }
+    EACCencers *index = [self new];
+    index->_rows = [rows copy];
+    index->_durations = [lengths copy];
+    index->_albums = [EACCommunityAlbums(pair.firstObject, pair.lastObject, YES) copy];
+    index->_trackIDs = [keys copy];
+    return index;
+}
+@end
+
 @implementation EACCatalog
+
+- (instancetype)initWithRows:(NSArray *)rows matches:(NSArray *)matches durations:(NSDictionary *)durations
+                    cencers:(EACCencers *)supplement {
+    if (!supplement) return [self initWithRows:rows matches:matches durations:durations];
+    // Keep the first valid canonical entry for a shared ID, including any
+    // reviewed Spotify mappings. Only the transport prefers Cencers.
+    NSMutableDictionary *lengths = [supplement.durations mutableCopy];
+    if (durations) [lengths addEntriesFromDictionary:durations];
+    self = [self initWithRows:[array(rows) arrayByAddingObjectsFromArray:supplement.rows]
+                      matches:matches durations:lengths];
+    if (!self) return nil;
+    _cencersCount = supplement.trackIDs.count;
+    NSMutableSet *eligible = [supplement.trackIDs mutableCopy];
+    NSMutableSet *exclusive = [eligible mutableCopy];
+    for (id row in array(rows)) {
+        if (![row isKindOfClass:NSDictionary.class]) continue;
+        NSString *key = [row objectForKey:@"id"];
+        if (!EACValidAudioLink(key, [row objectForKey:@"url"]) || ![exclusive containsObject:key]) continue;
+        [exclusive removeObject:key];
+        // Different cuts sometimes share a numeric ID. Use the same 4 s
+        // ambiguity boundary as the existing duration-based resolver.
+        id original = [row objectForKey:@"duration_ms"];
+        if (![original isKindOfClass:NSNumber.class] || [original doubleValue] <= 0)
+            original = [durations objectForKey:key];
+        double personal = [[supplement.durations objectForKey:key] doubleValue];
+        if ([original isKindOfClass:NSNumber.class] && [original doubleValue] > 0 && personal > 0 &&
+            fabs([original doubleValue] - personal) >= 4000) [eligible removeObject:key];
+    }
+    _cencersIDs = [eligible copy];
+    _cencersOnly = [exclusive copy];
+    [self importAlbums:supplement.albums];
+    return self;
+}
+
+- (NSUInteger)cencersCount { return _cencersCount; }
+
+- (BOOL)hasSameCencersRoutesAs:(EACCatalog *)other {
+    if (!_cencersIDs.count && (!other || !other->_cencersIDs.count)) return YES;
+    return other && [_cencersIDs isEqual:other->_cencersIDs] && [_cencersOnly isEqual:other->_cencersOnly];
+}
+
+- (NSArray<NSURL *> *)candidatesForURL:(NSURL *)canonical originals:(NSArray<NSURL *> *)originals {
+    NSString *key = canonical.lastPathComponent;
+    if (!originals.count || !EACValidAudioLink(key, canonical.absoluteString)) return @[];
+    if (![_cencersIDs containsObject:key]) return originals;
+    NSURL *root = [NSURL URLWithString:[cencersRoot stringByAppendingString:@"/tracks/"]];
+    NSURL *personal = [root URLByAppendingPathComponent:key];
+    if ([_cencersOnly containsObject:key]) return @[personal];
+    NSMutableOrderedSet *ordered = [NSMutableOrderedSet orderedSetWithObject:personal];
+    [ordered addObjectsFromArray:originals];
+    return ordered.array;
+}
 - (instancetype)initWithRows:(NSArray *)rows matches:(NSArray *)matches {
     return [self initWithRows:rows matches:matches durations:nil];
 }
